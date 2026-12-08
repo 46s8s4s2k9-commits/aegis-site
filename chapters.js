@@ -117,8 +117,9 @@
       const now = event.timeStamp;
       const amount = Math.abs(delta);
       const prior = Math.abs(previousDelta);
-      // Give light wheel ticks time to add up, even when rendering a heavy scene.
-      const fresh = now - lastWheel > (turned ? 150 : 900) || direction !== Math.sign(previousDelta);
+      // Keep light ticks at a boundary until they add up to a turn.
+      const fresh = lastWheel === -Infinity || direction !== Math.sign(previousDelta) ||
+        (turned && now - lastWheel > 150);
       // A fresh push can rise out of an old trackpad momentum tail. A held
       // mouse wheel can also advance again, while a fading tail cannot.
       const push = now - lastTurn > 180 && prior <= 8 && amount >= Math.max(9, prior * 2);
@@ -197,7 +198,7 @@
     window.addEventListener('scroll', queuePaint, {passive: true});
     window.addEventListener('resize', reset);
     window.addEventListener('pagehide', reset);
-    window.addEventListener('pageshow', reset);
+    window.addEventListener('pageshow', queuePaint);
     reduced.addEventListener('change', reset);
     const journey = document.getElementById('journey');
     if (journey) new ResizeObserver(queuePaint).observe(journey);

@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const travel = p => mapTravel(Math.min(END,Math.max(0,p)),0,1);
   const untravel = y => mapTravel(Math.min(travelPoints.at(-1)[1],Math.max(0,y)),1,0);
+  const focusPoints = [.66,.79,.91,1].map(travel);
   const scrollAt = p => travel(p) / travel(END) * scrollDistance;
   const progressAt = y => sequence(untravel(y / scrollDistance * travel(END)));
   const sequence = value => Math.min(END, Math.max(0, value));
@@ -78,6 +79,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let progress = 0;
   let lastFrameTime = 0;
   let scrollDistance = 1;
+  // Respect the input distance, then damp it on the animation clock. A short
+  // queue and a speed ceiling prevent a hard flick from skipping the model.
+  const WHEEL_RATE = 1.8;
+  const WHEEL_LEAD = .80;
+  let wheelPosition = 0, wheelTarget = null, wheelScroll = null;
+  let wheelRest = null, wheelVelocity = 0;
   let lastRenderTime = -Infinity;
   let lastRenderProgress = -1;
   let detailIndex = -1;
@@ -318,16 +325,57 @@ document.addEventListener('DOMContentLoaded', () => {
     el('play').setAttribute('aria-pressed', String(playing));
   }
   function stopPlayback() {
+    cancelWheel();
     if (!playing) return;
     playing = false;
     playbackLabel();
+  }
+  function cancelWheel(clearRest = true) {
+    wheelTarget = null;
+    wheelScroll = null;
+    wheelVelocity = 0;
+    if (clearRest) wheelRest = null;
+  }
+  function pacedWheel(event) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || !event.cancelable || !event.deltaY ||
+        Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (!enabled || motion.matches || document.hidden ||
+        document.documentElement.classList.contains('chapter-transition') ||
+        document.querySelector('dialog[open],.site-header.menu-open') ||
+        event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[data-native-scroll]')) return;
+    if (window.scrollY > scrollDistance + 2) return;
+    const direction = Math.sign(event.deltaY);
+    // Hand the very next wheel event to the chapter controller at the final frame.
+    if ((direction > 0 && window.scrollY >= scrollDistance - 2) ||
+        (direction < 0 && window.scrollY <= 0)) { cancelWheel(); return; }
+    event.preventDefault();
+    playing = false;
+    playbackLabel();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+    if (wheelTarget === null) {
+      wheelPosition = window.scrollY / scrollDistance * travel(END);
+      wheelTarget = wheelPosition;
+      wheelRest = null;
+      lastFrameTime = performance.now();
+    }
+    // Reverse immediately; high-speed input cannot accumulate a long playback queue.
+    if (Math.sign(wheelVelocity || wheelTarget-wheelPosition) !== direction) {
+      wheelTarget = wheelPosition;
+      wheelVelocity = 0;
+    }
+    const step = Math.min(.65, 1.25 * Math.abs(delta) / Math.max(1, stage.clientHeight));
+    const distance = Math.min(WHEEL_LEAD, Math.abs(wheelTarget-wheelPosition)+step);
+    wheelTarget = Math.max(0,Math.min(travel(END),wheelPosition+direction*distance));
+    queue();
   }
   function queue() {
     if (!pendingFrame && enabled && !document.hidden) pendingFrame = requestAnimationFrame(paint);
   }
   function measure() {
     el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}svh`:'auto';
-    scrollDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
+    const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
+    if (nextDistance !== scrollDistance) cancelWheel();
+    scrollDistance = nextDistance;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
     if(size!==landscapeSize){landscapeSize=size;frameLandscapes();}
@@ -381,6 +429,28 @@ document.addEventListener('DOMContentLoaded', () => {
       playbackScroll = window.scrollY;
       target = progress;
       if (progress === END) stopPlayback();
+    } else if (wheelTarget !== null) {
+      const remaining = wheelTarget - wheelPosition;
+      const focusDistance = Math.min(...focusPoints.map(point=>Math.abs(point-wheelPosition)));
+      // Slow gently through the readable detail views, never lock the gesture.
+      const speedLimit = WHEEL_RATE*(.70+.30*smooth(0,.16,focusDistance));
+      const desiredVelocity = Math.sign(remaining)*Math.min(speedLimit,Math.abs(remaining)/.10);
+      wheelVelocity += (desiredVelocity-wheelVelocity)*(1-Math.exp(-elapsed/45));
+      const advance = Math.min(Math.abs(remaining),Math.abs(wheelVelocity)*elapsed/1000);
+      wheelPosition += Math.sign(remaining)*advance;
+      if (Math.abs(remaining)<.00015) wheelPosition=wheelTarget;
+      progress = sequence(untravel(wheelPosition));
+      target = progress;
+      window.scrollTo({top: scrollAt(progress), behavior: 'instant'});
+      wheelScroll = window.scrollY;
+      if (Math.abs(wheelTarget - wheelPosition) < .000001) {
+        wheelRest={position:wheelPosition,scroll:window.scrollY};
+        cancelWheel(false);
+      }
+    } else if (wheelRest) {
+      // Keep the exact authored frame while the integer scrollbar is at rest.
+      progress=sequence(untravel(wheelRest.position));
+      target=progress;
     } else {
       target = motion.matches ? staticProgress() : progressAt(window.scrollY);
       // Smooth coarse mouse-wheel steps while keeping the same camera path on reversal.
@@ -416,7 +486,7 @@ document.addEventListener('DOMContentLoaded', () => {
       inspection.update();
     }
     playbackLabel();
-    if (playing || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
+    if (playing || wheelTarget !== null || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
   }
   function reset() {
     inspection.clear();
@@ -449,6 +519,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
+    cancelWheel();
     playbackFrom = progress;
     playbackStart = performance.now();
     playbackScroll = window.scrollY;
@@ -504,13 +575,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); showScene(false); });
   canvas.addEventListener('webglcontextrestored', () => { if (renderer) showScene(true); });
-  window.addEventListener('wheel', stopPlayback, { passive: true });
+  window.addEventListener('wheel', pacedWheel, { passive: false, capture: true });
   window.addEventListener('touchmove', stopPlayback, { passive: true });
   document.addEventListener('keydown', (event) => {
     if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End','Escape'].includes(event.key) ||
         (event.key === ' ' && event.target === document.body)) stopPlayback();
   });
-  window.addEventListener('scroll', queue, { passive: true });
+  window.addEventListener('scroll', () => {
+    // A scrollbar drag or explicit navigation takes priority over queued wheel input.
+    if (wheelTarget !== null && wheelScroll !== null && Math.abs(window.scrollY - wheelScroll) > 2) cancelWheel();
+    if (wheelRest && Math.abs(window.scrollY-wheelRest.scroll)>2) cancelWheel();
+    queue();
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
     else { lastFrameTime = 0; queue(); }

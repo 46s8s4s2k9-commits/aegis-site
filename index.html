@@ -14,14 +14,14 @@
   <link rel="preload" href="assets/bodoni-moda-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=pages-1">
   <link rel="stylesheet" href="site.css?v=clean-copy-1">
-  <link rel="stylesheet" href="adrc.css?v=controller-1">
+  <link rel="stylesheet" href="adrc.css?v=bench-1">
   <link rel="stylesheet" href="pages.css?v=climate-1">
   <link rel="stylesheet" href="story-depth.css?v=chapters-2">
   <link rel="stylesheet" href="deployment-inspection.css?v=product-intent-1">
   <link rel="stylesheet" href="chapters.css?v=controller-1">
   <script defer src="site.js?v=nav-1"></script>
   <script defer src="chapters.js?v=gesture-3"></script>
-  <script defer src="adrc.js?v=controller-1"></script>
+  <script defer src="adrc.js?v=bench-1"></script>
   <script defer src="inspection.js?v=clarity-3"></script>
   <script defer src="story-depth.js?v=chapters-2"></script>
   <script defer src="deployment-inspection.js?v=product-intent-1"></script>
@@ -149,40 +149,19 @@
 <section id="results" class="controller-results control-chapter chapter-panel" aria-labelledby="resultsTitle">
   <div class="control-inner">
     <header class="control-heading">
-      <p class="control-kicker">Controller results</p>
+      <p class="control-kicker">Prototype test</p>
       <h2 id="resultsTitle">How far past the target?</h2>
     </header>
-    <div class="control-tabs result-tabs" role="tablist" aria-label="Comparison source" hidden>
-      <button type="button" role="tab" id="benchTab" aria-controls="benchPanel" aria-selected="true">Prototype test</button>
-      <button type="button" role="tab" id="modelTab" aria-controls="modelPanel" aria-selected="false" tabindex="-1">Heat-load simulation</button>
-    </div>
-    <div class="result-panel" id="benchPanel" role="tabpanel" aria-labelledby="benchTab" tabindex="0">
-      <div class="result-summary">
-        <h3><span class="result-number">≈17%</span> lower peak overshoot</h3>
-        <p>The team raised the temperature target and measured how far the cabinet air went above it. AEGIS ADRC had a smaller overshoot than conventional PID.</p>
-        <p class="result-method">Measured on 27 September 2026 · One run per controller with the same target change.</p>
+    <div class="result-panel" id="benchPanel">
+      <h3><span class="result-number">≈17%</span> lower peak overshoot</h3>
+      <div class="bench-notes">
+        <p>We compared AEGIS ADRC with conventional PID control by measuring how far the cabinet air rose above the new temperature target.</p>
+        <p class="result-method">Bench test on 27 September 2026 · One run per controller with the same target change.</p>
       </div>
-      <figure class="peak-chart" aria-label="Measured peak overshoot relative to the PID baseline">
-        <figcaption>Peak overshoot relative to PID</figcaption>
-        <div class="peak-row"><div><span>Conventional PID</span><strong>100%</strong></div><div class="peak-track" aria-hidden="true"><i></i></div></div>
-        <div class="peak-row aegis-peak"><div><span>AEGIS ADRC</span><strong>≈83%</strong></div><div class="peak-track" aria-hidden="true"><i style="width:83.3333%"></i></div></div>
-      </figure>
       <details class="prototype-photo">
         <summary>View the earlier airflow prototype</summary>
         <figure><img src="assets/airflow-prototype.jpg" width="1024" height="498" loading="lazy" alt="Fans mounted inside the team’s early cabinet beside the monitoring laptop."><figcaption>The team built this airflow prototype before adding liquid cooling.</figcaption></figure>
       </details>
-    </div>
-    <div class="result-panel" id="modelPanel" role="tabpanel" aria-labelledby="modelTab" tabindex="0" hidden>
-      <div class="result-summary">
-        <h3><span class="result-number" data-model-improvement></span> lower simulated peak deviation</h3>
-        <p>Both controllers receive the same sudden heat load. The model compares the largest rise above a fixed temperature target with AEGIS ADRC and conventional PI feedback.</p>
-        <p class="result-method">Calculated from a normalized thermal model with the same cooling limits and actuator delay for both controllers.</p>
-      </div>
-      <figure class="peak-chart" aria-label="Simulated peak temperature deviation relative to the PI baseline">
-        <figcaption>Simulated peak deviation relative to PI</figcaption>
-        <div class="peak-row"><div><span>Conventional PI</span><strong>100%</strong></div><div class="peak-track" aria-hidden="true"><i></i></div></div>
-        <div class="peak-row aegis-peak"><div><span>AEGIS ADRC</span><strong data-model-relative></strong></div><div class="peak-track" aria-hidden="true"><i data-model-bar></i></div></div>
-      </figure>
     </div>
     <div class="control-foot"><a class="evidence-link" href="story/#prototype-test">Follow the prototype story <span aria-hidden="true">→</span></a></div>
   </div>

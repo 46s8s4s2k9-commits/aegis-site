@@ -1,8 +1,8 @@
 /* Projected, optional explanations for the three systems inside each product. */
 .deployment-systems {position:absolute;inset:0;z-index:8;pointer-events:none;}
 .deployment-system-point {position:absolute;display:grid;place-items:center;width:44px;height:44px;margin:-22px;padding:0;border:0;background:none;color:#fff;pointer-events:auto;touch-action:manipulation;}
-.deployment-system-point span {position:relative;display:block;width:20px;height:20px;border:1px solid #ffffffe0;border-radius:50%;background:#172731a8;box-shadow:0 1px 7px #0003;transition:transform .18s,background .18s;}
-.deployment-system-point span::before,.deployment-system-point span::after {content:'';position:absolute;top:50%;left:50%;width:8px;height:1px;background:currentColor;transform:translate(-50%,-50%);}
+.deployment-system-point span {position:relative;display:block;width:27px;height:27px;border:2px solid #fff;border-radius:50%;background:#203b50;box-shadow:0 1px 5px #10273780;transition:transform .18s,background .18s;}
+.deployment-system-point span::before,.deployment-system-point span::after {content:'';position:absolute;top:50%;left:50%;width:10px;height:2px;background:currentColor;transform:translate(-50%,-50%);}
 .deployment-system-point span::after {transform:translate(-50%,-50%) rotate(90deg);}
 .deployment-system-point:hover span,.deployment-system-point:focus-visible span,.deployment-system-point.active span {transform:scale(1.2);background:#253b4be8;}
 .deployment-system-point:focus-visible {outline:2px solid #fff;outline-offset:1px;border-radius:50%;}

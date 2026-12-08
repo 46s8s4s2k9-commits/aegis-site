@@ -1,7 +1,6 @@
 /* Four full-viewport chapters, with motion confined to the editorial ending. */
-.chapter-panel{position:relative;isolation:isolate;width:100%;height:var(--chapter-height,100svh)!important;min-height:0!important;max-height:none!important;overflow:hidden;scroll-margin-top:0!important}
+.chapter-panel{position:relative;isolation:isolate;width:100%;height:100svh!important;min-height:0!important;max-height:none!important;overflow:hidden;scroll-margin-top:0!important}
 .chapter-panel::after{content:"";position:absolute;inset:0;z-index:10;pointer-events:none;background:#071726;opacity:calc(var(--chapter-leave,0)*.22)}
-.chapter-transition .chapter-panel{pointer-events:none}
 #adrc .adrc-art{transform:translateY(calc(var(--chapter-leave,0)*-40px)) scale(calc(1 + var(--chapter-enter,0)*.045));transform-origin:45% 55%}
 #adrc .adrc-copy,#adrc .adrc-console{translate:0 calc(var(--chapter-enter,0)*25px - var(--chapter-leave,0)*15px);opacity:calc(1 - var(--chapter-enter,0)*.65 - var(--chapter-leave,0)*.65)}
 #people.chapter-panel{padding:104px var(--side) 28px;background:#fafaf8}

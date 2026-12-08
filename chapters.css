@@ -1,8 +1,6 @@
 /* Four full-viewport chapters, with motion confined to the editorial ending. */
 .chapter-panel{position:relative;isolation:isolate;width:100%;height:100svh!important;min-height:0!important;max-height:none!important;overflow:hidden;scroll-margin-top:0!important}
 .chapter-panel::after{content:"";position:absolute;inset:0;z-index:10;pointer-events:none;background:#071726;opacity:calc(var(--chapter-leave,0)*.22)}
-#adrc .adrc-art{transform:translateY(calc(var(--chapter-leave,0)*-40px)) scale(calc(1 + var(--chapter-enter,0)*.045));transform-origin:45% 55%}
-#adrc .adrc-copy,#adrc .adrc-console{translate:0 calc(var(--chapter-enter,0)*25px - var(--chapter-leave,0)*15px);opacity:calc(1 - var(--chapter-enter,0)*.65 - var(--chapter-leave,0)*.65)}
 #people.chapter-panel{padding:104px var(--side) 28px;background:#fafaf8}
 #people .team-gateway-link{height:100%;max-width:1600px;margin:0 auto;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:20px}
 #people .team-photo-slot{height:100%;min-height:0;background:transparent;overflow:hidden;display:flex;align-items:center;justify-content:center}
@@ -44,4 +42,4 @@
   #contact .footer-meta{flex-wrap:wrap}
 }
 @media(max-height:520px) and (max-width:760px){#people.chapter-panel,#contact.chapter-panel{height:auto!important;min-height:100svh!important;overflow:clip}#people .team-gateway-link{min-height:420px}#contact .belief-copy{flex:none}}
-@media(prefers-reduced-motion:reduce){.chapter-panel::after{display:none}#adrc .adrc-art,#people .team-photo-slot img,#people .team-gateway-caption,#contact .belief-copy{transform:none}#adrc .adrc-copy,#adrc .adrc-console{translate:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.chapter-panel::after{display:none}#people .team-photo-slot img,#people .team-gateway-caption,#contact .belief-copy{transform:none}}

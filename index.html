@@ -14,14 +14,14 @@
   <link rel="preload" href="assets/bodoni-moda-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=pages-1">
   <link rel="stylesheet" href="site.css?v=clean-copy-1">
-  <link rel="stylesheet" href="adrc.css?v=clean-copy-1">
+  <link rel="stylesheet" href="adrc.css?v=controller-1">
   <link rel="stylesheet" href="pages.css?v=climate-1">
   <link rel="stylesheet" href="story-depth.css?v=chapters-2">
   <link rel="stylesheet" href="deployment-inspection.css?v=product-intent-1">
-  <link rel="stylesheet" href="chapters.css?v=guided-1">
+  <link rel="stylesheet" href="chapters.css?v=controller-1">
   <script defer src="site.js?v=nav-1"></script>
   <script defer src="chapters.js?v=guided-1"></script>
-  <script defer src="adrc.js?v=bench-1"></script>
+  <script defer src="adrc.js?v=controller-1"></script>
   <script defer src="inspection.js?v=clarity-3"></script>
   <script defer src="story-depth.js?v=chapters-2"></script>
   <script defer src="deployment-inspection.js?v=product-intent-1"></script>
@@ -32,7 +32,7 @@
   <script defer src="enclosure.js?v=thermal-focus-2"></script>
 <link rel="stylesheet" href="/aegis-site/brand.css?v=brand-1">
 <link rel="stylesheet" href="environment.css?v=clarity-3">
-<link rel="stylesheet" href="/aegis-site/evidence.css?v=guided-1">
+<link rel="stylesheet" href="/aegis-site/evidence.css?v=controller-1">
 </head>
 <body id="exterior">
 <a class="skip-link" href="#adrc" data-en="Skip the animation" data-zh="跳过动画">Skip the animation</a>
@@ -108,65 +108,83 @@
       </footer>
     </div>
   </section>
-<section id="adrc" class="adrc-section chapter-panel" aria-labelledby="adrcTitle" data-strategy="adrc">
-  <div class="adrc-masthead">
-    <p class="adrc-eyebrow">Controller simulation</p>
-    <h2 id="adrcTitle">Cooling under load.</h2>
-    <p class="simulation-intro">Active disturbance rejection control (ADRC) estimates changing heat loads and adjusts cooling. Compare it with conventional PI feedback under the same conditions.</p>
-  </div>
-  <div class="adrc-art" aria-hidden="true">
-    <canvas class="adrc-canvas"></canvas>
-    <div class="adrc-fallback" hidden><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i></div>
-  </div>
-  <figure class="response-plot" aria-labelledby="plotHeading">
-    <figcaption id="plotHeading">Simulated temperature deviation</figcaption>
-    <p class="plot-units">Normalized units · zero is the target</p>
-    <svg viewBox="0 0 460 198" role="img" aria-labelledby="responseTitle responseDesc">
-      <title id="responseTitle">PI and ADRC responses to the same heat disturbance</title>
-      <desc id="responseDesc">The curves show the simulated deviation from target over time. A vertical marker shows when the disturbance starts.</desc>
-      <g class="plot-grid"><path d="M34 33H446 M34 76H446 M34 119H446 M34 162H446"/></g>
-      <g class="plot-axis" text-anchor="end">
-        <text x="27" y="37">1</text><text x="27" y="80">0.5</text>
-        <text x="27" y="123">0</text><text x="27" y="166">−0.5</text>
-        <text x="34" y="179" text-anchor="middle">0</text><text x="171" y="179" text-anchor="middle">6</text>
-        <text x="309" y="179" text-anchor="middle">12</text><text x="446" y="179">18</text>
-        <text x="446" y="196">Elapsed model time</text>
-      </g>
-      <path class="plot-onset" d="M80 29V162"/><text class="plot-label" x="86" y="22" id="disturbanceLabel">Heat load applied</text>
-      <path id="piTrace" class="pi-trace" fill="none"/><path id="adrcTrace" class="adrc-trace" fill="none"/>
-    </svg>
-    <div class="plot-key"><span>PI feedback</span><span>AEGIS ADRC</span></div>
-  </figure>
-  <p class="adrc-state" role="status" aria-live="polite" aria-atomic="true"><span data-adrc-status>Change the conditions. Compare the response.</span></p>
-  <div class="adrc-console" role="group" aria-label="Compare control strategies">
-    <div class="adrc-strategies" role="group" aria-label="Control strategy">
-      <button type="button" class="adrc-strategy" data-adrc-strategy="traditional" aria-pressed="false" data-en="PI feedback" data-zh="PI 反馈">PI feedback</button>
-      <button type="button" class="adrc-strategy" data-adrc-strategy="adrc" aria-pressed="true" data-en="AEGIS ADRC" data-zh="AEGIS ADRC">AEGIS ADRC</button>
-    </div>
-    <div class="adrc-disturbance">
-      <span class="adrc-control-label" data-en="Same conditions" data-zh="相同条件">Same conditions</span>
-      <div class="adrc-options" role="group" aria-label="Choose the same conditions for both strategies">
-        <button type="button" class="adrc-condition" data-adrc-disturbance="heat" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17c-4-5 4-7 0-13M10 17c-4-5 4-7 0-13M15 17c-4-5 4-7 0-13"/></svg><span data-en="Heat load" data-zh="增加热负载">Heat load</span></button>
-        <button type="button" class="adrc-condition" data-adrc-disturbance="ambient" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h10c5 0 5-5 1-5M2 10h14c4 0 4 6 0 6M2 14h6c4 0 4 5 0 5"/></svg><span data-en="Outside heat" data-zh="外界气温变化">Outside heat</span></button>
+<section id="adrc" class="controller-walkthrough control-chapter chapter-panel" aria-labelledby="adrcTitle">
+  <div class="control-inner">
+    <header class="control-heading">
+      <p class="control-kicker">Inside the controller</p>
+      <h2 id="adrcTitle">How does AEGIS know how much to cool?</h2>
+      <p>AEGIS uses active disturbance rejection control (ADRC) to adjust liquid cooling as the heat load changes.</p>
+    </header>
+    <div class="control-layout">
+      <figure class="cabinet-cutaway">
+        <img src="assets/interior-poster.webp" alt="AEGIS cabinet cutaway showing the cooling unit on the left and the battery racks on the right." width="1200" height="840" loading="lazy">
+        <figcaption><span>Controller signal</span><strong id="controllerSignal">Disturbance estimate</strong></figcaption>
+      </figure>
+      <div class="control-explanation">
+        <div class="control-tabs" role="tablist" aria-label="Stages of a cooling decision" hidden>
+          <button type="button" role="tab" id="senseTab" aria-controls="sensePanel" aria-selected="false" tabindex="-1">Sense</button>
+          <span aria-hidden="true">→</span>
+          <button type="button" role="tab" id="estimateTab" aria-controls="estimatePanel" aria-selected="true">Estimate</button>
+          <span aria-hidden="true">→</span>
+          <button type="button" role="tab" id="actTab" aria-controls="actPanel" aria-selected="false" tabindex="-1">Act</button>
+        </div>
+        <div id="sensePanel" data-signal="Cabinet air temperature" role="tabpanel" aria-labelledby="senseTab" tabindex="0">
+          <h3>Read the cabinet temperature.</h3>
+          <p>A sensor measures the air inside the cabinet. The controller checks how far that reading is from its target and passes the measurement to its observer.</p>
+        </div>
+        <div id="estimatePanel" data-signal="Disturbance estimate" role="tabpanel" aria-labelledby="estimateTab" tabindex="0">
+          <h3>Estimate the extra heat.</h3>
+          <p>The extended state observer predicts how the temperature should change after the last cooling command. The difference between its prediction and the sensor reading helps it estimate the heat disturbance.</p>
+        </div>
+        <div id="actPanel" data-signal="Cooling command" role="tabpanel" aria-labelledby="actTab" tabindex="0">
+          <h3>Adjust the cooling output.</h3>
+          <p>ADRC combines the heat estimate with the remaining temperature error to set the next cooling command. The next sensor reading tells the controller how the cabinet responded.</p>
+        </div>
       </div>
     </div>
+    <div class="control-foot"><a class="evidence-link" href="#results">See the prototype result <span aria-hidden="true">↓</span></a></div>
   </div>
-  <a class="bench-jump evidence-link" href="#results">See the bench test <span aria-hidden="true">↓</span></a>
 </section>
 
-<section id="results" class="bench-results chapter-panel" aria-labelledby="resultsTitle">
-  <div class="bench-inner">
-    <div class="bench-copy">
-      <p class="bench-kicker">Prototype test · 27 September 2026</p>
-      <h2 id="resultsTitle"><span class="bench-number">≈17%</span> lower peak overshoot</h2>
-      <p>We raised the temperature target and measured how far the cabinet air went past it. AEGIS ADRC reduced that peak overshoot compared with the PID baseline.</p>
-      <p class="bench-method">The team recorded one bench run per controller, using the same setpoint change.</p>
-      <div class="bench-links">
-        <a class="evidence-link" href="#adrc">Compare simulated responses <span aria-hidden="true">↑</span></a>
-        <a class="evidence-link" href="/aegis-site/story/#prototype-test">Follow the prototype story <span aria-hidden="true">→</span></a>
-      </div>
+<section id="results" class="controller-results control-chapter chapter-panel" aria-labelledby="resultsTitle">
+  <div class="control-inner">
+    <header class="control-heading">
+      <p class="control-kicker">Controller results</p>
+      <h2 id="resultsTitle">How far past the target?</h2>
+    </header>
+    <div class="control-tabs result-tabs" role="tablist" aria-label="Comparison source" hidden>
+      <button type="button" role="tab" id="benchTab" aria-controls="benchPanel" aria-selected="true">Prototype test</button>
+      <button type="button" role="tab" id="modelTab" aria-controls="modelPanel" aria-selected="false" tabindex="-1">Heat-load simulation</button>
     </div>
-    <figure class="bench-photo"><img src="/aegis-site/assets/airflow-prototype.jpg" width="1024" height="498" loading="lazy" alt="Small fans mounted inside the team’s early cabinet, beside the laptop used to monitor it."><figcaption>Our earlier airflow prototype, shown in the team’s demonstration video.</figcaption></figure>
+    <div class="result-panel" id="benchPanel" role="tabpanel" aria-labelledby="benchTab" tabindex="0">
+      <div class="result-summary">
+        <h3><span class="result-number">≈17%</span> lower peak overshoot</h3>
+        <p>The team raised the temperature target and measured how far the cabinet air went above it. AEGIS ADRC had a smaller overshoot than conventional PID.</p>
+        <p class="result-method">Measured on 27 September 2026 · One run per controller with the same target change.</p>
+      </div>
+      <figure class="peak-chart" aria-label="Measured peak overshoot relative to the PID baseline">
+        <figcaption>Peak overshoot relative to PID</figcaption>
+        <div class="peak-row"><div><span>Conventional PID</span><strong>100%</strong></div><div class="peak-track" aria-hidden="true"><i></i></div></div>
+        <div class="peak-row aegis-peak"><div><span>AEGIS ADRC</span><strong>≈83%</strong></div><div class="peak-track" aria-hidden="true"><i style="width:83.3333%"></i></div></div>
+      </figure>
+      <details class="prototype-photo">
+        <summary>View the earlier airflow prototype</summary>
+        <figure><img src="assets/airflow-prototype.jpg" width="1024" height="498" loading="lazy" alt="Fans mounted inside the team’s early cabinet beside the monitoring laptop."><figcaption>The team built this airflow prototype before adding liquid cooling.</figcaption></figure>
+      </details>
+    </div>
+    <div class="result-panel" id="modelPanel" role="tabpanel" aria-labelledby="modelTab" tabindex="0" hidden>
+      <div class="result-summary">
+        <h3><span class="result-number" data-model-improvement></span> lower simulated peak deviation</h3>
+        <p>Both controllers receive the same sudden heat load. The model compares the largest rise above a fixed temperature target with AEGIS ADRC and conventional PI feedback.</p>
+        <p class="result-method">Calculated from a normalized thermal model with the same cooling limits and actuator delay for both controllers.</p>
+      </div>
+      <figure class="peak-chart" aria-label="Simulated peak temperature deviation relative to the PI baseline">
+        <figcaption>Simulated peak deviation relative to PI</figcaption>
+        <div class="peak-row"><div><span>Conventional PI</span><strong>100%</strong></div><div class="peak-track" aria-hidden="true"><i></i></div></div>
+        <div class="peak-row aegis-peak"><div><span>AEGIS ADRC</span><strong data-model-relative></strong></div><div class="peak-track" aria-hidden="true"><i data-model-bar></i></div></div>
+      </figure>
+    </div>
+    <div class="control-foot"><a class="evidence-link" href="story/#prototype-test">Follow the prototype story <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 <section id="team" class="story-cover image-scene story-gateway chapter-panel" data-story-depth aria-labelledby="storyTitle" data-header="light"><img class="scene-image" src="assets/art-plateau.webp" width="1672" height="941" alt="A snowy mountain landscape" loading="lazy"><div class="scene-shade"></div><a class="story-gateway-link" href="/aegis-site/story/"><div class="story-cover-copy"><p class="eyebrow" data-en="Our story" data-zh="品牌故事">Our story</p><h2 id="storyTitle" data-en="It started with

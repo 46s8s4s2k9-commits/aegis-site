@@ -1,0 +1,19 @@
+/* Portraits and the work behind each role. */
+.member-page .member-profile{max-width:none;min-height:calc(100svh - 130px);padding:135px var(--side) 85px;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:8%;row-gap:25px;align-items:start;background:#fafaf8}
+.member-page .profile-back{margin-bottom:8px;font-size:.875rem}
+.member-page .profile-heading{grid-column:2;grid-row:2;align-self:end;padding-top:20px}
+.member-page .profile-heading .eyebrow{font-size:.875rem;line-height:1.65;letter-spacing:.035em;margin:0 0 25px;color:#5e6c7d}
+.member-page .profile-heading h1{font-size:clamp(4.6rem,7.4vw,8.2rem);line-height:.95;margin:0;letter-spacing:-.06em}
+.profile-portrait{grid-column:1;grid-row:2/5;aspect-ratio:1;width:100%;max-width:650px;overflow:hidden;position:relative;margin:0;background:#d5d2d4}
+.profile-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 30%;max-width:none}
+.profile-triptych img{width:300%;object-fit:fill;transform:translateX(calc(var(--portrait-panel) * -33.333333333%))}
+.member-page .profile-copy{grid-column:2;grid-row:3;padding-top:10px}
+.member-page .profile-copy p{max-width:46ch;font-size:1rem;line-height:1.85;color:#687589;margin:0 0 22px;text-wrap:pretty}
+.member-page .profile-copy .profile-lead{font-family:var(--font-character);font-size:clamp(1.15rem,1.45vw,1.45rem);line-height:1.65;letter-spacing:-.02em;color:#3c506a}
+.member-page .profile-next{grid-column:2;grid-row:4;display:flex;flex-direction:row;gap:22px;align-items:baseline;margin:0;max-width:100%}
+.member-page .profile-next span{font-size:.875rem}
+.member-page .profile-next strong{font-size:2rem}
+.team-page .member-link>span{font-size:.875rem}
+@media(min-width:1500px){.member-page .member-profile{column-gap:10%;padding-top:155px}.member-page .profile-heading{padding-top:50px}}
+@media(max-width:900px){.member-page .member-profile{column-gap:6%}.member-page .profile-heading h1{font-size:clamp(3.7rem,8vw,6rem)}.member-page .profile-heading{padding-top:0}.member-page .profile-copy .profile-lead{font-size:1.125rem}.member-page .profile-next{flex-direction:column;gap:8px}.member-page .profile-portrait{grid-row:2/4}}
+@media(max-width:760px){.member-page .member-profile{display:grid;grid-template-columns:minmax(0,1fr);padding:112px 24px 60px;row-gap:30px}.member-page .profile-back{grid-column:1;grid-row:1;margin:0}.member-page .profile-heading{grid-column:1;grid-row:2}.member-page .profile-heading .eyebrow{margin:0 0 18px;line-height:1.5}.member-page .profile-heading h1{font-size:clamp(3.7rem,17vw,6.3rem)}.member-page .profile-portrait{grid-column:1;grid-row:3;max-width:none}.member-page .profile-copy{grid-column:1;grid-row:4;padding:0}.member-page .profile-copy .profile-lead{font-size:1.25rem;line-height:1.65}.member-page .profile-copy p{font-size:1rem;margin-bottom:22px}.member-page .profile-next{grid-column:1;grid-row:5;margin:0;flex-direction:row;gap:20px}.team-page .member-link{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.team-page .member-link>span{overflow-wrap:anywhere}.team-page .member-link h2{font-size:clamp(2.4rem,10vw,3.1rem)}}

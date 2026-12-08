@@ -1,0 +1,629 @@
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const words = {
+    en: {
+      sectionName: 'Thermal systems', kicker: 'Battery Energy Storage',
+      titleTop: 'Energy,', titleBottom: 'composed.',
+      rotateHint: 'Hover to inspect · drag to rotate', touchHint: 'Tap to inspect · drag to rotate', fans: 'fans', sensors: 'sensors',
+      play: 'Play view', pause: 'Pause', replay: 'Replay view',
+      home: 'AEGIS, return to the opening view',
+      canvas: 'AEGIS thermal management: the front, roof and right panels lift away to reveal the cooling system.',
+      rotateCanvas: 'Open AEGIS thermal system. Drag to rotate, or use the arrow keys. Press Home to restore the front view.',
+      systems: ['Internal air circulation', 'Coolant circuit', 'Temperature sensors'],
+      details: [
+        ['Inside AEGIS', 'The enclosure opens to reveal the battery racks and thermal management system.'],
+        ['Air, with a path to follow.', 'The internal air circuit carries air through upper and lower ducts, around the racks.'],
+        ['A way out for heat.', 'Cold plates and supply-and-return lines connect the battery racks to the cooling unit.'],
+        ['Every reading matters.', 'Contact probes follow local temperature changes and send their readings to the controller.'],
+        ['Now, look a little closer.', 'Move across a component to discover its part in the system.'],
+        ['One enclosure. Two configurations.', 'The roof, side and front come together before the next view.'],
+      ],
+      deploymentAudience: {pro:'For demanding climates with fewer overlapping extremes, such as dry inland desert solar sites.', 'pro-max':'For coastal and island sites where extreme heat, humidity and salt spray combine.'},
+      deploymentHardware: 'More fans. More temperature sensors.',
+      poster: 'Angled view of the AEGIS storage enclosure with four service doors.',
+      fallback: 'The AEGIS thermal system in its deployment environment, showing a separate air-handling bay, ducts, liquid-cooled batteries and temperature probes.'
+    },
+    'zh-Hans': {
+      sectionName: '热管理系统', kicker: '电池储能系统',
+      titleTop: '能量有序，', titleBottom: '从容于变。',
+      rotateHint: '悬停看部件 · 拖动旋转', touchHint: '点按看部件 · 拖动旋转', fans: '个风扇', sensors: '个传感器',
+      play: '播放外观动画', pause: '暂停', replay: '重新播放',
+      home: 'AEGIS，返回开场视角',
+      canvas: 'AEGIS 热管理方案。前挡板、顶板和右侧板整面移开，显露内部热管理系统。',
+      rotateCanvas: '已展开的 AEGIS 热管理系统。拖动或使用方向键旋转，按 Home 键恢复正面视角。',
+      systems: ['内部循环风路', '液冷供回水路', '温度传感器'],
+      details: [
+        ['走进 AEGIS', '外壳逐步展开，显露电池架和内部热管理系统。'],
+        ['气流，有迹可循。', '沿上下风道，在电池架周围形成有序的内部循环。'],
+        ['让热量，有处可去。', '冷板与供回水管路，将电池架连接到冷却机组。'],
+        ['每一次感知，都有意义。', '接触式探头捕捉局部温度变化，将读数反馈给控制器。'],
+        ['再靠近一点，看见细节。', '将鼠标移到部件上，了解它在系统中承担的工作。'],
+        ['同一储能舱，两种配置', '顶盖、侧板、正面依次合拢，进入下一段展示。'],
+      ],
+      deploymentAudience: {pro:'面向极端因素相对单一的场景，如干热的内陆荒漠光伏站。', 'pro-max':'面向更严苛的复合气候，如高温、高湿与盐雾叠加的沿海与海岛环境。'},
+      deploymentHardware: '更多风扇，更多温度传感器。',
+      poster: 'AEGIS 储能舱斜前方视角，长边设有四扇检修门。',
+      fallback: '应用环境中的 AEGIS 热管理布局，展示独立空气处理风室、分配风道、液冷电池架和测温点。'
+    }
+  };
+  const el = (id) => document.getElementById(id);
+  const canvas = el('enclosure');
+  const poster = el('poster');
+  const openingCopy = el('openingCopy');
+  const stillIntro = el('stillIntro');
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (value) => Math.min(1, Math.max(0, value));
+  const END = 5.40;
+  // Give Air / Heat more scroll distance without interrupting continuous input.
+  const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
+  function mapTravel(value, from, to) {
+    const index = Math.max(1, travelPoints.findIndex(point => point[from] >= value));
+    const a = travelPoints[index-1], b = travelPoints[index];
+    return a[to] + (Math.max(a[from], Math.min(b[from],value))-a[from]) / (b[from]-a[from]) * (b[to]-a[to]);
+  }
+  const travel = p => mapTravel(Math.min(END,Math.max(0,p)),0,1);
+  const untravel = y => mapTravel(Math.min(travelPoints.at(-1)[1],Math.max(0,y)),1,0);
+  const focusPoints = [.66,.79,.91,1].map(travel);
+  const scrollAt = p => travel(p) / travel(END) * scrollDistance;
+  const progressAt = y => sequence(untravel(y / scrollDistance * travel(END)));
+  const sequence = value => Math.min(END, Math.max(0, value));
+  const lang = 'en';
+  let renderer = null;
+  let enabled = false;
+  let fallbackActive = false;
+  let pendingFrame = 0;
+  let playing = false;
+  let playbackStart = 0;
+  let playbackFrom = 0;
+  let progress = 0;
+  let lastFrameTime = 0;
+  let scrollDistance = 1;
+  // Respect the input distance, then damp it on the animation clock. A short
+  // queue and a speed ceiling prevent a hard flick from skipping the model.
+  const WHEEL_RATE = 1.05;
+  const WHEEL_LEAD = .45;
+  let wheelPosition = 0, wheelTarget = null, wheelScroll = null;
+  let wheelRest = null, wheelVelocity = 0;
+  let lastWheelInput = -Infinity;
+  let lastRenderTime = -Infinity;
+  let lastRenderProgress = -1;
+  let detailIndex = -1;
+  let copyArrival = null;
+  let canRotate = false;
+  let pointer = null;
+  const orbit = { yaw: 0, pitch: 0 };
+  const desiredOrbit = { yaw: 0, pitch: 0 };
+  const stage = el('stage');
+  const annotations = [el('airLabel'), el('liquidLabel'), el('sensorLabel')];
+  let staticVariant = 'pro', staticView = 'wide';
+  const viewData=JSON.parse(el('deploymentViews').textContent);
+  let landscapeSize = '';
+  const weatherCanvas = el('weatherCanvas');
+  const atmosphere = window.createAegisAtmosphere?.({canvas:weatherCanvas,stage});
+  let weatherTime=0;
+  const inspection = window.createAegisInspection({canvas,stage,getRenderer:()=>renderer,getLanguage:()=>lang,
+    reducedMotion:()=>motion.matches,invalidate:()=>{lastRenderProgress=-1;queue();}});
+  const deploymentInspection=window.createAegisDeploymentInspection({stage,getLanguage:()=>lang});
+  function smooth(start, end, value) {
+    const fraction = clamp((value - start) / (end - start));
+    return fraction * fraction * (3 - 2 * fraction);
+  }
+  function updateStory() {
+    openingCopy.inert = enabled && !motion.matches && progress >= .32;
+    const center = smooth(.23, .38, progress);
+    stage.style.setProperty('--center', center.toFixed(4));
+    const opening = smooth(.355, .47, progress) * (1 - smooth(.59, .72, progress));
+    stage.style.setProperty('--opening', opening.toFixed(4));
+    const comparison = smooth(1.30, 1.48, progress);
+    stage.style.setProperty('--comparison', comparison.toFixed(5));
+    stage.classList.toggle('deployed', progress > 1.30);
+    stage.style.setProperty('--field', smooth(1.32,1.47,progress).toFixed(5));
+    stage.style.setProperty('--inspect-layout', (enabled ? smooth(.63, .72, progress) : 0).toFixed(4));
+    stage.style.setProperty('--model-scale', (1 + .10 * center).toFixed(4));
+    stage.style.setProperty('--hero-opacity', (1 - smooth(.22, .33, progress)).toFixed(4));
+    stage.style.setProperty('--hero-shift', (-25 * center).toFixed(1) + 'px');
+    const opacity = smooth(.32, .39, progress)*(1-smooth(1.30,1.42,progress));
+    stage.style.setProperty('--detail-opacity', opacity.toFixed(4));
+    el('detailCopy').setAttribute('aria-hidden', String(opacity < .05));
+    const index = progress < .58 ? 0 : progress < .72 ? 1 : progress < .86 ? 2 : progress < .96 ? 3
+      : progress < 1.03 ? 4 : 5;
+    if (index !== detailIndex) {
+      detailIndex = index;
+      el('detailTitle').textContent = words[lang].details[index][0];
+      el('detailDescription').textContent = words[lang].details[index][1];
+      copyArrival?.cancel();
+      if (!motion.matches && progress >= .72 && progress < 1.03) {
+        copyArrival = el('detailCopy').animate([{transform:'translateY(12px)'},{transform:'translateY(0)'}],
+          {duration:420,easing:'cubic-bezier(.2,.7,.2,1)'});
+      }
+    }
+  }
+  function updateAnnotations() {
+    if (progress > 1.025) { annotations.forEach(label=>label.style.opacity='0'); return; }
+    const positions = renderer.projectAnchors?.();
+    const explore = smooth(.96,.995,progress);
+    const reveal = [
+      Math.max(smooth(.60,.68,progress)*(1-smooth(.72,.76,progress)),explore),
+      Math.max(smooth(.72,.76,progress)*(1-smooth(.86,.89,progress)),explore),
+      smooth(.86,.895,progress)
+    ];
+    for (const [i, key] of ['air', 'liquid', 'sensors'].entries()) {
+      const point = positions?.[key];
+      const label = annotations[i];
+      const visible = Boolean(point && point.visible !== false && Number.isFinite(point.x) && Number.isFinite(point.y)
+        && point.x > .025 && point.x < .975 && point.y > .025 && point.y < .975);
+      label.style.opacity = visible ? reveal[i].toFixed(3) : '0';
+      if (visible) {
+        label.style.left = (clamp(point.x) * 100).toFixed(2) + '%';
+        label.style.top = (clamp(point.y) * 100).toFixed(2) + '%';
+        label.classList.toggle('flip', (1 - point.x) * el('product').clientWidth < 190);
+      }
+    }
+    // Rotating the system can project labels onto one another. Keep the clearest
+    // label in each space instead of covering the model with overlapping text.
+    const occupied = [];
+    const copy = el('detailCopy').getBoundingClientRect();
+    for (const label of annotations) {
+      if (Number(label.style.opacity) < .05) continue;
+      const rect = label.querySelector('span').getBoundingClientRect();
+      const overlaps = (other) => rect.left < other.right + 5 && rect.right > other.left - 5
+        && rect.top < other.bottom + 5 && rect.bottom > other.top - 5;
+      if (rect.left < 8 || rect.right > innerWidth - 8 || rect.bottom > innerHeight - 45 || overlaps(copy)
+        || occupied.some(overlaps)) label.style.opacity = '0';
+      else occupied.push(rect);
+    }
+  }
+
+  function frameLandscapes() {
+    const w=stage.clientWidth,h=stage.clientHeight;
+    for(const [id,sourceHorizon] of [['desertLandscape',.365],['coastLandscape',.42],['desertGround',.365],['coastGround',.42]]){
+      const img=el(id),nw=img.naturalWidth||1672,nh=img.naturalHeight||941;
+      const scale=Math.max(w/nw,h/nh,h*.36/(nh*sourceHorizon),h*.64/(nh*(1-sourceHorizon)));
+      img.style.width=nw*scale+'px';img.style.height=nh*scale+'px';
+      img.style.left=(w-nw*scale)*.5+'px';img.style.top=(h*.36-nh*scale*sourceHorizon)+'px';
+    }
+    atmosphere?.resize();
+  }
+  function paintWeather(coast,weight,state=null) {
+    atmosphere?.draw({coast,weight,time:weatherTime,detail:state?.detail?.weight||0,
+      contacts:state?.contacts,bounds:state?.bounds,reducedMotion:motion.matches});
+  }
+  function staticProgress() {
+    return ({wide:2.38,sensor:2.085,fan:2.705})[staticView]+(staticVariant==='pro'?0:2.02);
+  }
+  function staticState() {
+    const portrait=matchMedia('(orientation:portrait)').matches;
+    const group=viewData[portrait?'portrait':'desktop'],value=group[staticVariant==='pro'?'pro':'max'][staticView];
+    const w=stage.clientWidth,h=stage.clientHeight,k=Math.min(w/group.width,h/group.height),x=(w-group.width*k)/2,y=(h-group.height*k)/2;
+    const m=new DOMMatrix().translate(x,y).scale(k).multiply(new DOMMatrix(value.optics.groundMatrix3d)).scale(1/k).translate(-x,-y);
+    // Posters use object-fit:contain, so their calibrated points need the same letterboxing.
+    const mapPoint=point=>point&&({...point,x:(x+point.x*group.width*k)/w,y:(y+point.y*group.height*k)/h});
+    // Exact return-header projection from the unchanged overview camera (world -.75,2.102,.501).
+    const liquid=portrait?{x:.38124333190624254,y:.6195101438647351}:{x:.5778435693462102,y:.5133331147107989};
+    const anchors={fans:value.anchors.fans.map(mapPoint),sensors:value.anchors.sensors.map(mapPoint),
+      liquid:staticView==='wide'?mapPoint({...liquid,visible:true}):null};
+    const bounds={left:(x+value.bounds.left*group.width*k)/w,right:(x+value.bounds.right*group.width*k)/w,
+      top:(y+value.bounds.top*group.height*k)/h,bottom:(y+value.bounds.bottom*group.height*k)/h};
+    return {...value,variant:staticVariant==='pro'?'pro':'pro-max',opening:1,phase:'open',anchors,bounds,
+      sensors:anchors.sensors,fans:anchors.fans,optics:{...value.optics,groundMatrix3d:Array.from(m.toFloat64Array())}};
+  }
+  function setOptics(optics) {
+    const far=optics?.far||{scale:1,tx:0,ty:0},w=stage.clientWidth,h=stage.clientHeight;
+    el('landscapeFar').style.transform=`translate(${far.tx*w}px,${far.ty*h}px) scale(${far.scale})`;
+    // Perspective supplies the depth. Keep source detail intact during close-ups.
+    el('landscapeFar').style.filter='none';
+    el('landscapeGround').style.transform=optics?.groundMatrix3d?`matrix3d(${optics.groundMatrix3d.join(',')})`:'none';
+    el('landscapeGround').style.filter='none';
+  }
+  function updateDeployment() {
+    const visible=progress>1.30;
+    const field=smooth(1.30,1.48,progress),coast=smooth(3.36,3.54,progress);
+    el('deploymentEnvironments').hidden=!visible;
+    el('deploymentCopy').hidden=!visible;
+    el('deploymentEnvironments').style.opacity=field.toFixed(4);
+    el('coastLandscape').style.opacity=el('coastGround').style.opacity=coast.toFixed(4);
+    el('desertGround').style.opacity=(1-coast).toFixed(4);
+    weatherCanvas.style.opacity=field.toFixed(4);
+    if(!visible){
+      paintWeather(0,0);stage.style.setProperty('--macro','0');stage.classList.remove('macro-view');
+      deploymentInspection.update(null,false);return;
+    }
+    const name=progress<3.44?'pro':'pro-max';
+    const state=fallbackActive?staticState():renderer?.projectDeployment?.();
+    const usable=Boolean(state&&state.variant===name&&progress<=5.40);
+    const weight=state?.detail?.weight||0;
+    stage.style.setProperty('--macro',weight.toFixed(4));
+    stage.classList.toggle('macro-view',weight>.2);
+    setOptics(state?.optics);
+    const titleTransition=1-smooth(3.36,3.44,progress)*(1-smooth(3.44,3.54,progress));
+    el('deploymentCopy').style.opacity=(smooth(1.39,1.53,progress)*titleTransition).toFixed(4);
+    el('deploymentTitle').textContent=name==='pro'?'AEGIS Pro':'AEGIS Pro Max';
+    // Introduce the use case after the product arrives; keep it readable through close-ups.
+    const local=progress-(name==='pro'?0:2.02);
+    const reveal=fallbackActive||motion.matches?1:smooth(1.53,1.66,local);
+    const hardwareReveal=fallbackActive||motion.matches?1:smooth(1.65,1.78,local);
+    const audience=el('deploymentAudience'),hardware=el('deploymentHardware');
+    const audienceText=words[lang].deploymentAudience[name];
+    if(audience.textContent!==audienceText)audience.textContent=audienceText;
+    if(hardware.textContent!==words[lang].deploymentHardware)hardware.textContent=words[lang].deploymentHardware;
+    audience.style.setProperty('--reveal',reveal.toFixed(4));
+    audience.setAttribute('aria-hidden',String(reveal<.05));
+    hardware.hidden=name!=='pro-max';
+    hardware.style.setProperty('--reveal',hardwareReveal.toFixed(4));
+    hardware.setAttribute('aria-hidden',String(name!=='pro-max'||hardwareReveal<.05));
+    deploymentInspection.update(state,usable&&!playing);
+    paintWeather(coast,field,state);
+  }
+  function updateStaticPoster() {
+    const key=staticVariant==='pro'?'pro':'max',detail=staticView==='wide'?'':staticView+'-';
+    poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=clarity-3`;
+    poster.alt=words[lang].fallback;
+  }
+  function selectStaticVariant(name,view=staticView) {
+    staticVariant=name;staticView=view;progress=staticProgress();
+    document.querySelectorAll('[data-variant]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.variant===name)));
+    document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===view)));
+    el('staticViewChoice').value=name+':'+view;
+    lastRenderProgress=-1;updateStaticPoster();updateStory();
+    if(enabled)queue();else updateDeployment();
+  }
+
+  function endDrag() {
+    if (pointer && canvas.hasPointerCapture?.(pointer.id)) canvas.releasePointerCapture(pointer.id);
+    pointer = null;
+    canvas.classList.remove('dragging');
+  }
+  function setRotationEnabled(value) {
+    if (canRotate !== value) {
+      canRotate = value;
+      canvas.classList.toggle('rotatable', value);
+      if (value) {
+        canvas.tabIndex = 0;
+        canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home');
+      } else {
+        endDrag();
+        canvas.removeAttribute('tabindex');
+        canvas.removeAttribute('aria-keyshortcuts');
+        if (document.activeElement === canvas) canvas.blur();
+      }
+    }
+    el('hint').hidden = !enabled || !value;
+    const hint = value ? words[lang][matchMedia('(hover: none)').matches ? 'touchHint' : 'rotateHint'] : '';
+    if (el('hintText').textContent !== hint) el('hintText').textContent = hint;
+    canvas.setAttribute('aria-label', words[lang][value ? 'rotateCanvas' : 'canvas']);
+  }
+  function clearOrbit() {
+    orbit.yaw = desiredOrbit.yaw = 0;
+    orbit.pitch = desiredOrbit.pitch = 0;
+  }
+
+  function language() {
+    document.documentElement.lang = lang;
+    for (const key of ['sectionName', 'kicker', 'titleTop', 'titleBottom']) {
+      el(key).textContent = words[lang][key];
+    }
+    el('home').setAttribute('aria-label', words[lang].home);
+    canvas.setAttribute('aria-label', words[lang].canvas);
+    poster.alt = words[lang][fallbackActive ? 'fallback' : 'poster'];
+    annotations.forEach((label, i) => { label.querySelector('span').textContent = words[lang].systems[i]; });
+    detailIndex = -1;
+    updateStory();
+    playbackLabel();
+    setRotationEnabled(canRotate);
+    inspection.language();
+    updateDeployment();
+    window.dispatchEvent(new CustomEvent('aegis:language',{detail:lang}));
+    const zh=lang==='zh-Hans';
+    document.querySelectorAll('[data-view]').forEach(b=>b.textContent=({wide:zh?'整体':'Overview',sensor:zh?'测温探头':'Sensors',fan:zh?'循环风机':'Fans'})[b.dataset.view]);
+    el('stillLabel').textContent=zh?'选择静止视图':'Explore a still view';
+    el('hardwareOptions').label=zh?'热管理系统':'Thermal systems';
+    [...el('hardwareOptions').children].forEach(o=>{const [variant,v]=o.value.split(':');o.textContent=(variant==='pro'?'AEGIS Pro':'AEGIS Pro Max')+' · '+({wide:zh?'整体':'Overview',sensor:zh?'测温探头':'Sensors',fan:zh?'循环风机':'Fans'})[v];});
+  }
+  function playbackLabel() {
+    const label = words[lang][playing ? 'pause' : progress > END-.002 ? 'replay' : 'play'];
+    if (el('playText').textContent !== label) el('playText').textContent = label;
+    el('play').setAttribute('aria-pressed', String(playing));
+  }
+  function stopPlayback() {
+    playing = false;
+    cancelWheel();
+    lastWheelInput = -Infinity;
+    playbackLabel();
+  }
+  function cancelWheel(clearRest = true) {
+    wheelTarget = null;
+    wheelScroll = null;
+    wheelVelocity = 0;
+    if (clearRest) wheelRest = null;
+  }
+  function pacedWheel(event) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY) return;
+    if (!enabled || motion.matches || document.hidden ||
+        document.documentElement.classList.contains('chapter-transition') ||
+        document.querySelector('dialog[open],.site-header.menu-open') ||
+        event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[data-native-scroll]')) return;
+    if (window.scrollY > scrollDistance + 2) return;
+    const now = performance.now(), direction = Math.sign(event.deltaY);
+    const quiet = now - lastWheelInput > 210;
+    // Finish the final product frame before handing a fresh gesture to ADRC.
+    if (direction > 0 && progress >= END - .00001 && window.scrollY >= scrollDistance - 2) {
+      if (quiet) { cancelWheel(); return; }
+      event.preventDefault(); lastWheelInput = now; return;
+    }
+    if (direction < 0 && progress <= 0 && window.scrollY <= 0) { cancelWheel(); return; }
+    event.preventDefault();
+    playing = false;
+    playbackLabel();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+    lastWheelInput = now;
+    if (wheelTarget === null) {
+      wheelPosition = travel(progress);
+      wheelTarget = wheelPosition;
+      wheelRest = null;
+      lastFrameTime = now;
+    }
+    // Reverse immediately; high-speed input cannot accumulate a long playback queue.
+    if (Math.sign(wheelVelocity || wheelTarget-wheelPosition) !== direction) {
+      wheelTarget = wheelPosition;
+      wheelVelocity = 0;
+    }
+    const step = Math.min(.28, Math.abs(delta) / Math.max(1,stage.clientHeight));
+    const distance = Math.min(WHEEL_LEAD, Math.abs(wheelTarget-wheelPosition)+step);
+    wheelTarget = Math.max(0,Math.min(travel(END),wheelPosition+direction*distance));
+    queue();
+  }
+  function queue() {
+    if (!pendingFrame && enabled && !document.hidden) pendingFrame = requestAnimationFrame(paint);
+  }
+  function measure() {
+    el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}svh`:'auto';
+    const nextDistance = Math.max(1, el('journey').offsetHeight - el('stage').offsetHeight);
+    if (nextDistance !== scrollDistance) cancelWheel();
+    scrollDistance = nextDistance;
+    lastRenderProgress = -1;
+    const size=stage.clientWidth+'x'+stage.clientHeight;
+    if(size!==landscapeSize){landscapeSize=size;frameLandscapes();}
+    if(fallbackActive){updateStaticPoster();updateDeployment();}
+    queue();
+  }
+  function showScene(value) {
+    enabled = value;
+    const useStills = !enabled || motion.matches;
+    if (useStills) {
+      stillIntro.append(openingCopy);
+      openingCopy.inert = false;
+    } else {
+      stage.insertBefore(openingCopy, el('detailCopy'));
+    }
+    stillIntro.hidden = !useStills;
+    el('journey').classList.toggle('live', enabled&&!motion.matches);
+    stage.classList.toggle('still-mode',!enabled||motion.matches);
+    el('staticVariants').hidden=enabled&&!motion.matches;
+    el('hint').hidden = true;
+    el('play').hidden = !enabled || motion.matches;
+    canvas.hidden = !enabled;
+    poster.hidden = enabled;
+    fallbackActive = !enabled;
+    setRotationEnabled(false);
+    if (!enabled) inspection.setAvailable(false);
+    if (!enabled) {
+      stopPlayback();
+      progress = staticProgress();
+      updateStaticPoster();
+      poster.alt = words[lang].fallback;
+      updateStory();
+      updateDeployment();
+      annotations.forEach((label) => { label.style.opacity = '0'; });
+    }
+    measure();
+  }
+  function paint(time) {
+    pendingFrame = 0;
+    if (!enabled) return;
+    if(!playing && el('journey').getBoundingClientRect().bottom<=0){progress=END;lastRenderProgress=-1;lastFrameTime=0;return;}
+    const elapsed = lastFrameTime ? Math.max(0, Math.min(time - lastFrameTime, 80)) : 16;
+    lastFrameTime = time;
+    weatherTime = time/1000;
+    let target;
+    if (playing) {
+      progress = sequence(untravel(travel(playbackFrom) + (time - playbackStart) / 5200));
+      window.scrollTo(0, scrollAt(progress));
+      target = progress;
+      if (progress === END) stopPlayback();
+    } else if (wheelTarget !== null) {
+      const remaining = wheelTarget - wheelPosition;
+      const focusDistance = Math.min(...focusPoints.map(point=>Math.abs(point-wheelPosition)));
+      // Slow gently through the readable detail views, never lock the gesture.
+      const speedLimit = WHEEL_RATE*(.70+.30*smooth(0,.16,focusDistance));
+      const desiredVelocity = Math.sign(remaining)*Math.min(speedLimit,Math.abs(remaining)/.10);
+      wheelVelocity += (desiredVelocity-wheelVelocity)*(1-Math.exp(-elapsed/45));
+      const advance = Math.min(Math.abs(remaining),Math.abs(wheelVelocity)*elapsed/1000);
+      wheelPosition += Math.sign(remaining)*advance;
+      if (Math.abs(remaining)<.00015) wheelPosition=wheelTarget;
+      progress = sequence(untravel(wheelPosition));
+      target = progress;
+      window.scrollTo({top: scrollAt(progress), behavior: 'instant'});
+      wheelScroll = window.scrollY;
+      if (Math.abs(wheelTarget - wheelPosition) < .000001) {
+        wheelRest={position:wheelPosition,scroll:window.scrollY};
+        cancelWheel(false);
+      }
+    } else if (wheelRest) {
+      // Keep the exact authored frame while the integer scrollbar is at rest.
+      progress=sequence(untravel(wheelRest.position));
+      target=progress;
+    } else {
+      target = motion.matches ? staticProgress() : progressAt(window.scrollY);
+      // Smooth coarse mouse-wheel steps while keeping the same camera path on reversal.
+      progress += (target - progress) * (1 - Math.exp(-elapsed / 110));
+      if (Math.abs(target - progress) < .00001 || motion.matches) progress = target;
+    }
+    setRotationEnabled(enabled && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
+    inspection.setAvailable(enabled && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
+    if (progress <= .92 || progress >= 1.10) clearOrbit();
+    const response = motion.matches ? 1 : 1 - Math.exp(-elapsed / 65);
+    for (const axis of ['yaw', 'pitch']) {
+      orbit[axis] += (desiredOrbit[axis] - orbit[axis]) * response;
+      if (Math.abs(desiredOrbit[axis] - orbit[axis]) < .0001) orbit[axis] = desiredOrbit[axis];
+    }
+    const orbitMoving = orbit.yaw !== desiredOrbit.yaw || orbit.pitch !== desiredOrbit.pitch;
+    const animateSystems = progress > .58 && progress <= 5.40 && !motion.matches;
+    updateStory();
+    const hoverMoving = renderer.isHoverAnimating?.();
+    if (progress !== lastRenderProgress || orbitMoving || hoverMoving || animateSystems || time - lastRenderTime > 42) {
+      try {
+        if (renderer.draw(progress, motion.matches ? 0 : time / 1000, orbit) === false) {
+          showScene(false);
+          return;
+        }
+      } catch {
+        showScene(false);
+        return;
+      }
+      lastRenderTime = time;
+      lastRenderProgress = progress;
+      updateAnnotations();
+      updateDeployment();
+      inspection.update();
+    }
+    playbackLabel();
+    if (playing || wheelTarget !== null || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
+  }
+  function reset() {
+    inspection.clear();
+    deploymentInspection.clear();
+    stopPlayback();
+    if(fallbackActive||motion.matches){
+      selectStaticVariant('pro');
+      window.scrollTo({top: 0, behavior: 'instant'});
+      return;
+    }
+    window.scrollTo(0, 0);
+    queue();
+  }
+
+  document.querySelectorAll('[data-variant]').forEach(button=>button.addEventListener('click',()=>selectStaticVariant(button.dataset.variant)));
+  document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>selectStaticVariant(staticVariant,button.dataset.view)));
+  el('staticViewChoice').addEventListener('change',event=>selectStaticVariant(...event.target.value.split(':')));
+  for(const id of ['desertLandscape','coastLandscape','desertGround','coastGround'])el(id).addEventListener('load',frameLandscapes);
+  frameLandscapes();
+  el('home').addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    reset();
+  });
+  el('play').addEventListener('click', () => {
+    if (playing) {
+      // Align native scroll with the paused view before returning control to scrolling.
+      window.scrollTo(0, scrollAt(progress));
+      stopPlayback();
+      return;
+    }
+    if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
+    cancelWheel();
+    playbackFrom = progress;
+    playbackStart = performance.now();
+    playing = true;
+    inspection.clear();
+    setRotationEnabled(false);
+    playbackLabel();
+    queue();
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!canRotate || !event.isPrimary || event.button !== 0) return;
+    inspection.suspend();
+    pointer = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY,
+      yaw: desiredOrbit.yaw, pitch: desiredOrbit.pitch, started: event.pointerType !== 'touch' };
+    if (event.pointerType !== 'touch') {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      canvas.classList.add('dragging');
+    }
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!pointer || pointer.id !== event.pointerId || !canRotate) return;
+    const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
+    if (!pointer.started) {
+      if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) { endDrag(); return; }
+      if (Math.abs(dx) < 6) return;
+      pointer.started = true;
+      canvas.setPointerCapture(event.pointerId);
+      canvas.classList.add('dragging');
+    }
+    const sensitivity = 2 * Math.PI / Math.max(360, canvas.getBoundingClientRect().width);
+    desiredOrbit.yaw = pointer.yaw - dx * sensitivity;
+    desiredOrbit.pitch = Math.max(-.42, Math.min(.74, pointer.pitch + dy * sensitivity * .7));
+    lastRenderProgress = -1;
+    queue();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, endDrag);
+  canvas.addEventListener('keydown', (event) => {
+    if (!canRotate || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    inspection.suspend();
+    if (event.key === 'Home') { desiredOrbit.yaw = 0; desiredOrbit.pitch = 0; }
+    else {
+      const step = event.shiftKey ? .25 : .12;
+      if (event.key === 'ArrowLeft') desiredOrbit.yaw += step;
+      if (event.key === 'ArrowRight') desiredOrbit.yaw -= step;
+      if (event.key === 'ArrowUp') desiredOrbit.pitch = Math.min(.74, desiredOrbit.pitch + step);
+      if (event.key === 'ArrowDown') desiredOrbit.pitch = Math.max(-.42, desiredOrbit.pitch - step);
+    }
+    lastRenderProgress = -1;
+    queue();
+  });
+  canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); showScene(false); });
+  canvas.addEventListener('webglcontextrestored', () => { if (renderer) showScene(true); });
+  window.addEventListener('wheel', pacedWheel, { passive: false, capture: true });
+  window.addEventListener('touchmove', stopPlayback, { passive: true });
+  document.addEventListener('keydown', (event) => {
+    if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End','Escape'].includes(event.key) ||
+        (event.key === ' ' && event.target === document.body)) stopPlayback();
+  });
+  window.addEventListener('scroll', () => {
+    // A scrollbar drag or explicit navigation takes priority over queued wheel input.
+    if (wheelTarget !== null && wheelScroll !== null && Math.abs(window.scrollY - wheelScroll) > 2) cancelWheel();
+    if (wheelRest && Math.abs(window.scrollY-wheelRest.scroll)>2) cancelWheel();
+    queue();
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
+    else { lastFrameTime = 0; queue(); }
+  });
+  motion.addEventListener('change', () => {
+    stopPlayback();
+    showScene(Boolean(renderer));
+  });
+  function restoreExteriorLink() {
+    if (!['#assembly','#flow','#sensing','#environment'].includes(location.hash)) return;
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#exterior'); } catch {}
+    reset();
+  }
+  window.addEventListener('hashchange', restoreExteriorLink);
+  restoreExteriorLink();
+  window.aegisExperience={seek(p){
+    stopPlayback();inspection.clear();deploymentInspection.clear();
+    if(!enabled||motion.matches){selectStaticVariant(p>3.44?'pro-max':'pro',p===2.085||p===4.105?'sensor':p===2.705||p===4.725?'fan':'wide');window.scrollTo({top:0,behavior:'instant'});return;}
+    progress=sequence(p);lastRenderProgress=-1;clearOrbit();window.scrollTo({top:scrollAt(progress),behavior:'instant'});queue();
+  },stop:stopPlayback, explore:exploreSystem};
+  function exploreSystem() {
+    window.aegisChapters?.stop();
+    window.aegisExperience.seek(1);
+    if (!enabled || motion.matches) {
+      stage.scrollIntoView({behavior: 'instant', block: 'start'});
+      el('staticViewChoice').focus({preventScroll: true});
+    } else {
+      canvas.tabIndex = 0;
+      canvas.focus({preventScroll: true});
+    }
+  }
+  el('exploreSystem').addEventListener('click', exploreSystem);
+  language();
+  // Give the renderer real dimensions before its initial camera fit.
+  canvas.hidden = false;
+  try { renderer = window.createAegisEnclosure?.(canvas) ?? null; } catch {}
+  showScene(Boolean(renderer));
+  progress = motion.matches || !enabled ? staticProgress() : progressAt(window.scrollY);
+  new ResizeObserver(measure).observe(el('product'));
+});

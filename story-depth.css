@@ -1,0 +1,41 @@
+/* The original image remains the no-WebGL, reduced-motion and loading fallback. */
+[data-story-depth] { isolation: isolate; }
+[data-story-depth] > .scene-image {
+  z-index: -4;
+  transform: scale(1.06) !important;
+  will-change: auto;
+}
+[data-story-depth] > .story-depth-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .55s ease;
+}
+[data-story-depth][data-depth-ready] > .story-depth-canvas { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  [data-story-depth] > .story-depth-canvas { display: none; transition: none; }
+  [data-story-depth] > .scene-image { transform: scale(1.06) !important; }
+}
+
+/* Mountain silhouette occludes only the large headline; the gateway remains a single link. */
+[data-story-depth] .story-cover-copy h2 {will-change:transform,clip-path;max-width:none;font-size:clamp(5.5rem,10.3vw,11.5rem);line-height:.96}
+[data-story-depth] .story-cover-copy {top:24%}
+[data-story-depth] .gateway-read {position:relative;margin-top:44px}
+@media(max-width:760px){
+  [data-story-depth] .story-cover-copy {top:22%}
+  [data-story-depth] .story-cover-copy h2 {font-size:clamp(3rem,13vw,4.4rem);line-height:1.04;max-width:none}
+  [data-story-depth] .gateway-read {margin-top:42px}
+}
+@media(prefers-reduced-motion:reduce){[data-story-depth] .story-cover-copy h2{will-change:auto}}
+
+/* Keep the two-line title above the ridge when the viewport is short. */
+@media (max-height:580px) and (min-width:761px) {
+  [data-story-depth] .story-cover-copy h2 {font-size:clamp(2.5rem,5.7vw,3.5rem);line-height:1.02}
+  [data-story-depth] .story-cover-copy .eyebrow {margin-bottom:12px}
+  [data-story-depth] .gateway-read {margin-top:24px}
+}

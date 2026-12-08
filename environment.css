@@ -1,0 +1,8 @@
+/* A restrained readability gradient, with the environment exposed around the product. */
+.landscape-scrim{background:linear-gradient(90deg,rgba(12,18,19,.42),rgba(12,18,19,.13) 30%,transparent 49%)}
+.site-header.over-image::before{background:linear-gradient(#07162735,#07162700)}
+@media(orientation:portrait){.landscape-scrim{background:linear-gradient(180deg,#07131d3d,transparent 38%)}}
+/* Only the actual hardstand follows the ground homography. Surf and dunes keep their distance. */
+.landscape-ground{mask-image:none;-webkit-mask-image:none}
+#desertGround{mask-image:linear-gradient(180deg,transparent 49%,#000 56%);-webkit-mask-image:linear-gradient(180deg,transparent 49%,#000 56%)}
+#coastGround{mask-image:linear-gradient(180deg,transparent 58%,#000 64%);-webkit-mask-image:linear-gradient(180deg,transparent 58%,#000 64%)}

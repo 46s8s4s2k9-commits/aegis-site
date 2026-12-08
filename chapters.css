@@ -43,5 +43,5 @@
   #contact .footer-brand{font-size:10vw}
   #contact .footer-meta{flex-wrap:wrap}
 }
-@media(max-height:520px) and (max-width:760px){#people.chapter-panel,#contact.chapter-panel{overflow-y:auto}#people .team-gateway-link{min-height:420px}#contact .belief-copy{flex:none}}
+@media(max-height:520px) and (max-width:760px){#people.chapter-panel,#contact.chapter-panel{height:auto!important;min-height:100svh!important;overflow:clip}#people .team-gateway-link{min-height:420px}#contact .belief-copy{flex:none}}
 @media(prefers-reduced-motion:reduce){.chapter-panel::after{display:none}#adrc .adrc-art,#people .team-photo-slot img,#people .team-gateway-caption,#contact .belief-copy{transform:none}#adrc .adrc-copy,#adrc .adrc-console{translate:none;opacity:1}}

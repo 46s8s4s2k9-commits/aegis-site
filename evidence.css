@@ -3,7 +3,7 @@
   max-width: 39ch;
   margin: clamp(16px, 2vw, 28px) 0 0;
   color: #394955;
-  font: 400 clamp(.96rem, 1.24vw, 1.1rem)/1.5 var(--font-body);
+  font: 500 clamp(.96rem, 1.24vw, 1.1rem)/1.5 var(--font-body);
 }
 .opening-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .opening-actions > * { pointer-events: auto; }
@@ -71,7 +71,7 @@
 .site-header :is(.main-nav a, .mobile-results) {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
   padding: 10px 14px; border: 1px solid #708296; border-radius: 4px;
-  background: #fff; color: #233c5e; font: 650 .9rem/1.25 var(--font-body);
+  background: #fff; color: #233c5e; font: 500 .9rem/1.25 var(--font-body);
   text-decoration: none; white-space: nowrap;
 }
 .site-header .main-nav a::after { content: none; }
@@ -104,10 +104,10 @@
 }
 
 .origin-reading { align-items: center; min-height: min(680px, 92svh); }
-.origin-reading .reading-heading h1 { font: 450 clamp(3.8rem, 6.7vw, 7.2rem)/.98 var(--font-display); letter-spacing: -.06em; max-width: 11ch; }
+.origin-reading .reading-heading h1 { font: 700 clamp(3.8rem, 6.7vw, 7.2rem)/.98 var(--font-display); letter-spacing: -.04em; max-width: 11ch; }
 .evolution-years article { scroll-margin-top: 95px; }
 .member-work { margin: 20px 0 12px; padding-top: 20px; border-top: 1px solid #bdc9cc; }
-.member-work h2 { margin: 0 0 12px; font: 500 1.45rem/1.15 var(--font-character); letter-spacing: -.025em; }
+.member-work h2 { margin: 0 0 12px; font: 700 1.45rem/1.15 var(--font-display); letter-spacing: -.025em; }
 .member-page .member-work p { margin-bottom: 8px; color: #465868; }
 @media (max-width: 760px) {
   .opening-actions { gap: 8px; }

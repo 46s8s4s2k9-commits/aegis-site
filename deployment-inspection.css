@@ -7,7 +7,7 @@
 .deployment-system-point:hover span,.deployment-system-point:focus-visible span,.deployment-system-point.active span {transform:scale(1.2);background:#253b4be8;}
 .deployment-system-point:focus-visible {outline:2px solid #fff;outline-offset:1px;border-radius:50%;}
 .deployment-system-info {position:absolute;pointer-events:auto;background:#13212cf2;color:#f8fbfc;padding:23px 24px 25px;border:1px solid #ffffff35;box-shadow:0 10px 40px #0000001a;backdrop-filter:blur(12px);border-radius:2px;}
-.deployment-system-info h3 {margin:22px 0 12px;font-family:var(--font-character,inherit);font-size:1.6rem;font-weight:400;line-height:1.15;letter-spacing:-.025em;}
+.deployment-system-info h3 {margin:22px 0 12px;font-family:var(--font-display);font-size:1.6rem;font-weight:700;line-height:1.15;letter-spacing:-.025em;}
 .deployment-system-info p {margin:0;color:#e1e8ed;font-size:1rem;line-height:1.65;}
 .deployment-system-close {position:absolute;top:6px;right:12px;min-height:36px;padding:6px 0 6px 12px;border:0;background:none;color:#cbd9df;font:inherit;font-size:.875rem;}
 .deployment-system-close:hover {color:#fff;}

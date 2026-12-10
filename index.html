@@ -118,13 +118,13 @@
     <div class="control-layout">
       <figure class="cabinet-cutaway">
         <img src="assets/interior-poster.webp" alt="AEGIS cabinet cutaway showing the cooling unit on the left and the battery racks on the right." width="1200" height="840" loading="lazy">
-        <figcaption><span>Controller signal</span><strong id="controllerSignal">Disturbance estimate</strong></figcaption>
+        <figcaption><span>Controller signal</span><strong id="controllerSignal">Cabinet air temperature</strong></figcaption>
       </figure>
       <div class="control-explanation">
         <div class="control-tabs" role="tablist" aria-label="Stages of a cooling decision" hidden>
-          <button type="button" role="tab" id="senseTab" aria-controls="sensePanel" aria-selected="false" tabindex="-1">Sense</button>
+          <button type="button" role="tab" id="senseTab" aria-controls="sensePanel" aria-selected="true">Sense</button>
           <span aria-hidden="true">→</span>
-          <button type="button" role="tab" id="estimateTab" aria-controls="estimatePanel" aria-selected="true">Estimate</button>
+          <button type="button" role="tab" id="estimateTab" aria-controls="estimatePanel" aria-selected="false" tabindex="-1">Estimate</button>
           <span aria-hidden="true">→</span>
           <button type="button" role="tab" id="actTab" aria-controls="actPanel" aria-selected="false" tabindex="-1">Act</button>
         </div>

@@ -340,6 +340,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function measure() {
     el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
     const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
+    const y = window.scrollY;
+    if (enabled && scrollDistance > 1 && nextDistance !== scrollDistance && y > 0 && y <= scrollDistance) {
+      // Keep the current camera position when rotation changes the length of the sticky rail.
+      window.scrollTo(0, y / scrollDistance * nextDistance);
+    }
     scrollDistance = nextDistance;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
@@ -655,9 +660,14 @@ document.addEventListener('DOMContentLoaded', () => {
         queue();
       }
     }).catch(() => {
+      const bounds = stage.getBoundingClientRect();
+      const wasOnModel = bounds.top < innerHeight && bounds.bottom > 0;
       modelFailed = true;
       showScene(false);
-      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      if (wasOnModel) {
+        stage.scrollIntoView({block:'start', behavior:'auto'});
+        if (focusModel) el('staticViewChoice').focus({preventScroll:true});
+      } else if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     }).finally(() => {
       canvas.style.removeProperty('visibility');
       focusModel = false;

@@ -104,10 +104,28 @@
     stop();
     window.aegisExperience?.stop();
     const from = window.scrollY;
-    const duration = window.aegisExperience?.modelTransitionDuration?.(from, to) ?? chapterDuration;
+    const experience = window.aegisExperience;
+    const plan = experience?.modelTransitionPlan?.(from, to) ??
+      [{to, duration: experience?.modelTransitionDuration?.(from, to) ?? chapterDuration}];
+    const duration = plan.reduce((sum, part) => sum + part.duration, 0);
     const began = performance.now();
     let written = from;
     moving = {direction, from};
+
+    function positionAt(elapsed) {
+      let start = from;
+      for (const part of plan) {
+        if (elapsed < part.duration) {
+          const t = elapsed / part.duration;
+          // Quintic smoothstep also eases through the fully closed cabinet pose.
+          const eased = t ** 3 * (10 + t * (-15 + 6 * t));
+          return start + (part.to - start) * eased;
+        }
+        elapsed -= part.duration;
+        start = part.to;
+      }
+      return to;
+    }
 
     function tick(now) {
       if (now > nativeDriftUntil && Math.abs(window.scrollY - written) > tolerance) {
@@ -115,12 +133,11 @@
         queueSettle();
         return;
       }
-      const t = immediate || reduced.matches ? 1 : Math.max(0, Math.min(1, (now - began) / duration));
-      // Quintic smoothstep keeps acceleration continuous through the turn.
-      const eased = t ** 3 * (10 + t * (-15 + 6 * t));
-      window.scrollTo({top: from + (to - from) * eased, behavior: 'instant'});
+      const elapsed = Math.max(0, now - began);
+      const complete = immediate || reduced.matches || elapsed >= duration;
+      window.scrollTo({top: complete ? to : positionAt(elapsed), behavior: 'instant'});
       written = window.scrollY;
-      if (t < 1) {
+      if (!complete) {
         frame = requestAnimationFrame(tick);
         return;
       }

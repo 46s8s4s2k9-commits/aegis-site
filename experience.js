@@ -54,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (value) => Math.min(1, Math.max(0, value));
   const INSPECTION_STOP = 1;
+  const CABINET_CLOSED = 1.301;
   const PRO_ARRIVAL_STOP = 1.78;
   const PRO_DEPARTURE_STOP = 2.705;
   const PRO_MAX_ARRIVAL_STOP = 3.8;
@@ -64,6 +65,11 @@ document.addEventListener('DOMContentLoaded', () => {
     [0, 0], [0.49, 60], [0.66, 96], [0.79, 126], [0.91, 135],
     [INSPECTION_STOP, 146], [PRO_ARRIVAL_STOP, 219], [2.085, 377], [2.38, 534], [PRO_DEPARTURE_STOP, 735],
     [PRO_MAX_ARRIVAL_STOP, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
+  ];
+  // Elapsed milliseconds at the authored stages of each transition.
+  const handoffTimings = [
+    [[INSPECTION_STOP, 0], [CABINET_CLOSED, 500], [PRO_ARRIVAL_STOP, 4000]],
+    [[PRO_DEPARTURE_STOP, 0], [PRO_MAX_ARRIVAL_STOP, 3000]],
   ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
   function interpolatePath(points, value, from, to) {
@@ -642,29 +648,39 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('hashchange', restoreExteriorLink);
   restoreExteriorLink();
+  function modelTransitionPlan(from, to) {
+    if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;
+    const low = Math.min(from, to), high = Math.max(from, to);
+    const timing = handoffTimings.find(points =>
+      low >= scrollAt(points[0][0]) - 2 && high <= scrollAt(points[points.length - 1][0]) + 2);
+
+    if (!timing) {
+      const change = cabinetChangeAt(progressAt(high)) - cabinetChangeAt(progressAt(low));
+      return [{to, duration: 510 + 4 * change}];
+    }
+
+    const markers = timing.map(([progress, elapsed]) => [scrollAt(progress), elapsed]);
+    const elapsedAt = y => markers.find(([position]) => Math.abs(position - y) <= 2)?.[1]
+      ?? interpolatePath(markers, y, 0, 1);
+    const first = elapsedAt(from), last = elapsedAt(to);
+    const lowTime = Math.min(first, last), highTime = Math.max(first, last);
+    const points = markers.filter(([, elapsed]) => elapsed > lowTime && elapsed < highTime);
+    if (last < first) points.reverse();
+    points.push([to, last]);
+    return points.map(([position, elapsed], index) => ({
+      to: position,
+      duration: Math.abs(elapsed - (index === 0 ? first : points[index - 1][1])),
+    }));
+  }
+
   window.aegisExperience = {
     get playing() { return playing; },
     scrollStops() {
       return enabled && !motion.matches ? sectionScrollStops.slice() : [];
     },
+    modelTransitionPlan,
     modelTransitionDuration(from, to) {
-      if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;
-      const start = progressAt(Math.min(from, to));
-      const end = progressAt(Math.max(from, to));
-      const change = cabinetChangeAt(end) - cabinetChangeAt(start);
-      const easingTime = 510;
-      if (change === 0) return easingTime;
-
-      // Apply each speed only to the model change within that handoff.
-      const changeWithin = (first, last) => Math.max(0,
-        cabinetChangeAt(Math.min(end, last)) - cabinetChangeAt(Math.max(start, first)));
-      const proHandoffChange = changeWithin(INSPECTION_STOP, PRO_ARRIVAL_STOP);
-      const proMaxHandoffChange = changeWithin(PRO_DEPARTURE_STOP, PRO_MAX_ARRIVAL_STOP);
-      const baseRate = 4 + easingTime / change;
-      const otherChange = change - proHandoffChange - proMaxHandoffChange;
-      return otherChange * baseRate
-        + proHandoffChange * (baseRate + 13) / 0.5
-        + proMaxHandoffChange * baseRate / 0.75;
+      return modelTransitionPlan(from, to)?.reduce((sum, part) => sum + part.duration, 0);
     },
     seek(p) {
       stopPlayback();

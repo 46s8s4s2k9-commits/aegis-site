@@ -8,8 +8,9 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const duration = 420;
   const tolerance = 2;
-  const wheelThreshold = 16;
-  const touchThreshold = 20;
+  const wheelThreshold = 56;
+  const touchThreshold = 48;
+  const wheelGestureGap = 220;
   let paint = 0;
   let frame = 0;
   let moving = null;
@@ -17,10 +18,8 @@
   let settleTimer = 0;
   let heldPosition = null;
   let lastWheel = -Infinity;
-  let lastTurn = -Infinity;
-  let previousDelta = 0;
+  let lastWheelDirection = 0;
   let accumulated = 0;
-  let steadyDistance = 0;
   let turned = false;
 
   function render() {
@@ -144,35 +143,30 @@
   window.addEventListener('wheel', event => {
     if (ignored(event) || !event.cancelable || event.ctrlKey || event.metaKey || event.shiftKey ||
         !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1;
+    const unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? root.clientHeight : 1;
     const delta = event.deltaY * unit;
     const direction = Math.sign(delta);
     const now = event.timeStamp;
     const amount = Math.abs(delta);
-    const prior = Math.abs(previousDelta);
-    const fresh = now - lastWheel > 160 || direction !== Math.sign(previousDelta);
-    // A strong new push or steadily turning mouse wheel can advance again.
-    // A diminishing trackpad tail belongs to the previous turn.
-    const push = now - lastTurn > duration && prior <= 8 && amount >= Math.max(9, prior * 2);
-    if (fresh || amount < prior * .96) steadyDistance = 0;
-    steadyDistance += amount;
-    const sustained = now - lastTurn >= duration && steadyDistance >= 48 && amount >= prior;
+    const fresh = now - lastWheel > wheelGestureGap || direction !== lastWheelDirection;
     if (nestedScroll(event.target, direction) ||
-        (!moving && nextStop(direction) === null && (fresh || !turned || push || sustained))) {
+        (!moving && nextStop(direction) === null && (fresh || !turned))) {
       lastWheel = -Infinity;
       return;
     }
     event.preventDefault();
-    heldPosition = null;
-    if (fresh || (turned && (push || sustained))) { accumulated = 0; turned = false; }
-    previousDelta = delta;
+    if (fresh) {
+      accumulated = 0;
+      turned = false;
+    }
+    lastWheelDirection = direction;
     lastWheel = now;
+    // A continuous wheel gesture advances once, including its momentum tail.
     if (turned) return;
     accumulated += amount;
     if (accumulated >= wheelThreshold) {
+      heldPosition = null;
       turned = true;
-      lastTurn = now;
-      steadyDistance = 0;
       step(direction);
     }
   }, {passive: false});

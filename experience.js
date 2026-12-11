@@ -2,48 +2,46 @@ document.addEventListener('DOMContentLoaded', () => {
   'use strict';
   const words = {
     en: {
-      sectionName: 'Thermal systems', kicker: 'Battery Energy Storage',
-      titleTop: 'Energy,', titleBottom: 'composed.',
-      rotateHint: 'Hover to inspect · drag to rotate', touchHint: 'Tap to inspect · drag to rotate', fans: 'fans', sensors: 'sensors',
-      play: 'Play view', pause: 'Pause', replay: 'Replay view',
-      home: 'AEGIS, return to the opening view',
-      canvas: 'AEGIS thermal management: the front, roof and right panels lift away to reveal the cooling system.',
-      rotateCanvas: 'Open AEGIS thermal system. Drag to rotate, or use the arrow keys. Press Home to restore the front view.',
-      systems: ['Internal air circulation', 'Coolant circuit', 'Temperature sensors'],
+      sectionName: 'Thermal systems', kicker: 'Energy storage systems',
+      titleTop: 'Battery', titleBottom: 'cooling',
+      rotateHint: 'Hover to inspect · drag to rotate', touchHint: 'Tap to inspect · drag to rotate',
+      play: 'Play tour', pause: 'Pause tour', replay: 'Replay tour',
+      home: 'AEGIS home',
+      canvas: 'Cutaway of an AEGIS battery storage cabinet.',
+      rotateCanvas: 'AEGIS cabinet interior. Drag or use the arrow keys to rotate. Press Home for the front view.',
+      systems: ['Internal airflow', 'Coolant circuit', 'Temperature sensors'],
       details: [
-        ['Inside AEGIS', 'The enclosure opens to reveal the battery racks and thermal management system.'],
-        ['Air, with a path to follow.', 'The internal air circuit carries air through upper and lower ducts, around the racks.'],
-        ['A way out for heat.', 'Cold plates and supply-and-return lines connect the battery racks to the cooling unit.'],
-        ['Every reading matters.', 'Contact probes follow local temperature changes and send their readings to the controller.'],
-        ['Now, look a little closer.', 'Move across a component to discover its part in the system.'],
-        ['One enclosure. Two configurations.', 'The roof, side and front come together before the next view.'],
+        ['Cabinet interior', 'The battery racks share a cooling unit. Each rack has its own cold plate.'],
+        ['Internal airflow', 'Fans circulate air around the racks. Ducts carry the air back to the fan bay.'],
+        ['Liquid cooling', 'Coolant absorbs heat in the rack cold plates and carries it back to the cooling unit.'],
+        ['Temperature sensing', 'Probes on the racks and coolant lines measure temperature at several points inside the cabinet.'],
       ],
-      deploymentAudience: {pro:'For demanding climates with fewer overlapping extremes, such as dry inland desert solar sites.', 'pro-max':'For coastal and island sites where extreme heat, humidity and salt spray combine.'},
-      deploymentHardware: 'More fans. More temperature sensors.',
-      poster: 'Angled view of the AEGIS storage enclosure with four service doors.',
-      fallback: 'The AEGIS thermal system in its deployment environment, showing a separate air-handling bay, ducts, liquid-cooled batteries and temperature probes.'
+      deploymentAudience: {pro: 'Designed for solar storage in hot, dry inland climates.', 'pro-max': 'Designed for hot, humid coastal and island sites.'},
+      deploymentHardware: 'Pro Max adds circulation fans and temperature probes to the Pro layout.',
+      poster: 'AEGIS battery storage cabinet with four service doors.',
+      interiorPoster: 'Cabinet cutaway showing the battery racks, cold plates and cooling unit.',
+      stills: {wide: 'cabinet overview', sensor: 'temperature probe detail', fan: 'circulation fan detail'}
     },
     'zh-Hans': {
-      sectionName: '热管理系统', kicker: '电池储能系统',
-      titleTop: '能量有序，', titleBottom: '从容于变。',
-      rotateHint: '悬停看部件 · 拖动旋转', touchHint: '点按看部件 · 拖动旋转', fans: '个风扇', sensors: '个传感器',
-      play: '播放外观动画', pause: '暂停', replay: '重新播放',
-      home: 'AEGIS，返回开场视角',
-      canvas: 'AEGIS 热管理方案。前挡板、顶板和右侧板整面移开，显露内部热管理系统。',
-      rotateCanvas: '已展开的 AEGIS 热管理系统。拖动或使用方向键旋转，按 Home 键恢复正面视角。',
-      systems: ['内部循环风路', '液冷供回水路', '温度传感器'],
+      sectionName: '热管理系统', kicker: '储能系统',
+      titleTop: '电池', titleBottom: '冷却系统',
+      rotateHint: '悬停查看部件 · 拖动旋转', touchHint: '点按查看部件 · 拖动旋转',
+      play: '播放导览', pause: '暂停导览', replay: '重新播放导览',
+      home: 'AEGIS 首页',
+      canvas: 'AEGIS 储能柜内部结构。',
+      rotateCanvas: 'AEGIS 储能柜内部结构。拖动或使用方向键旋转，按 Home 键恢复正面视角。',
+      systems: ['柜内气流', '液冷回路', '温度传感器'],
       details: [
-        ['走进 AEGIS', '外壳逐步展开，显露电池架和内部热管理系统。'],
-        ['气流，有迹可循。', '沿上下风道，在电池架周围形成有序的内部循环。'],
-        ['让热量，有处可去。', '冷板与供回水管路，将电池架连接到冷却机组。'],
-        ['每一次感知，都有意义。', '接触式探头捕捉局部温度变化，将读数反馈给控制器。'],
-        ['再靠近一点，看见细节。', '将鼠标移到部件上，了解它在系统中承担的工作。'],
-        ['同一储能舱，两种配置', '顶盖、侧板、正面依次合拢，进入下一段展示。'],
+        ['储能柜内部结构', '各电池架共用一台冷却机组，每个电池架都配有独立的液冷板。'],
+        ['柜内气流', '风机驱动空气流经电池架周围，再经风道返回风机舱。'],
+        ['液冷回路', '冷却液在电池架的冷板内吸收热量，再将热量带回冷却机组。'],
+        ['温度监测', '安装在电池架和冷却管路上的探头测量柜内多个位置的温度。'],
       ],
-      deploymentAudience: {pro:'面向极端因素相对单一的场景，如干热的内陆荒漠光伏站。', 'pro-max':'面向更严苛的复合气候，如高温、高湿与盐雾叠加的沿海与海岛环境。'},
-      deploymentHardware: '更多风扇，更多温度传感器。',
-      poster: 'AEGIS 储能舱斜前方视角，长边设有四扇检修门。',
-      fallback: '应用环境中的 AEGIS 热管理布局，展示独立空气处理风室、分配风道、液冷电池架和测温点。'
+      deploymentAudience: {pro: '面向炎热干燥的内陆光伏储能站设计。', 'pro-max': '面向炎热潮湿的沿海及海岛储能站设计。'},
+      deploymentHardware: '与 Pro 相比，Pro Max 的设计增加了循环风机和测温点。',
+      poster: '配有四扇检修门的 AEGIS 储能柜。',
+      interiorPoster: '储能柜剖视图，可见电池架、液冷板和冷却机组。',
+      stills: {wide: '储能柜全貌', sensor: '温度探头特写', fan: '循环风机特写'}
     }
   };
   const el = (id) => document.getElementById(id);
@@ -120,11 +118,11 @@ document.addEventListener('DOMContentLoaded', () => {
     stage.style.setProperty('--model-scale', (1 + .10 * center).toFixed(4));
     stage.style.setProperty('--hero-opacity', (1 - smooth(.22, .33, progress)).toFixed(4));
     stage.style.setProperty('--hero-shift', (-25 * center).toFixed(1) + 'px');
-    const opacity = smooth(.32, .39, progress)*(1-smooth(1.30,1.42,progress));
+    const opacity = smooth(.32, .39, progress) * (1 - smooth(.95, .98, progress));
     stage.style.setProperty('--detail-opacity', opacity.toFixed(4));
+    el('detailCopy').hidden = opacity === 0;
     el('detailCopy').setAttribute('aria-hidden', String(opacity < .05));
-    const index = progress < .58 ? 0 : progress < .72 ? 1 : progress < .86 ? 2 : progress < .96 ? 3
-      : progress < 1.03 ? 4 : 5;
+    const index = progress < .58 ? 0 : progress < .72 ? 1 : progress < .86 ? 2 : 3;
     if (index !== detailIndex) {
       detailIndex = index;
       el('detailTitle').textContent = words[lang].details[index][0];
@@ -262,7 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateStaticPoster() {
     const key=staticVariant==='pro'?'pro':'max',detail=staticView==='wide'?'':staticView+'-';
     poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=clarity-3`;
-    poster.alt=words[lang].fallback;
+    const model = staticVariant === 'pro' ? 'AEGIS Pro' : 'AEGIS Pro Max';
+    poster.alt = model + ' ' + words[lang].stills[staticView];
   }
   function selectStaticVariant(name,view=staticView) {
     staticVariant=name;staticView=view;progress=staticProgress();
@@ -309,7 +308,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     el('home').setAttribute('aria-label', words[lang].home);
     canvas.setAttribute('aria-label', words[lang].canvas);
-    poster.alt = words[lang][fallbackActive ? 'fallback' : 'poster'];
+    if (fallbackActive) updateStaticPoster();
+    else poster.alt = words[lang].poster;
     annotations.forEach((label, i) => { label.querySelector('span').textContent = words[lang].systems[i]; });
     detailIndex = -1;
     updateStory();
@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.dispatchEvent(new CustomEvent('aegis:language',{detail:lang}));
     const zh=lang==='zh-Hans';
     document.querySelectorAll('[data-view]').forEach(b=>b.textContent=({wide:zh?'整体':'Overview',sensor:zh?'测温探头':'Sensors',fan:zh?'循环风机':'Fans'})[b.dataset.view]);
-    el('stillLabel').textContent=zh?'选择静止视图':'Explore a still view';
+    el('stillLabel').textContent=zh?'型号与视图':'Model and view';
     el('hardwareOptions').label=zh?'热管理系统':'Thermal systems';
     [...el('hardwareOptions').children].forEach(o=>{const [variant,v]=o.value.split(':');o.textContent=(variant==='pro'?'AEGIS Pro':'AEGIS Pro Max')+' · '+({wide:zh?'整体':'Overview',sensor:zh?'测温探头':'Sensors',fan:zh?'循环风机':'Fans'})[v];});
   }
@@ -380,7 +380,6 @@ document.addEventListener('DOMContentLoaded', () => {
       stopPlayback();
       progress = staticProgress();
       updateStaticPoster();
-      poster.alt = words[lang].fallback;
       updateStory();
       updateDeployment();
       annotations.forEach((label) => { label.style.opacity = '0'; });
@@ -435,7 +434,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // The poster and captions follow native scroll even while the 3D files arrive.
       const preview = progress < .36 ? 'assets/enclosure-poster.webp' : 'assets/interior-poster.webp';
-      if (!ready && poster.getAttribute('src') !== preview) poster.src = preview;
+      if (!ready && poster.getAttribute('src') !== preview) {
+        poster.src = preview;
+        poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;
+      }
       lastRenderProgress = progress;
       if (playing || Math.abs(target - progress) >= .00001) queue();
       return;

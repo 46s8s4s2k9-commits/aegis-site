@@ -1,12 +1,12 @@
 /* Three system explanations, revealed only when a projected component is inspected. */
 window.createAegisDeploymentInspection = function ({stage, getLanguage}) {
   const systems = [
-    {id:'air', title:['Air moves.','气流，循序而行。'], label:['Explore internal air circulation','查看内部循环风路'],
-      body:['Circulation fans carry air along a dedicated internal path, around the battery racks and back through the air-handling bay.','循环风机推动气流沿独立内循环风路，流经电池架周围，再回到空气处理风室。']},
-    {id:'liquid', title:['Liquid carries heat.','液冷，带走热量。'], label:['Explore the liquid cooling circuit','查看液冷回路'],
-      body:['Cold plates transfer battery heat into the coolant. Supply and return lines connect the racks to the cooling unit.','冷板将电池热量传入冷却液。供液与回液管路连接电池架与冷却机组，让热量进入冷却回路。']},
-    {id:'sensors', title:['Sensors listen.','感知，回应变化。'], label:['Explore temperature sensing','查看温度感知'],
-      body:['Contact probes follow local temperature changes. Their distributed readings inform the controller’s next cooling adjustment.','接触式探头捕捉局部温度变化。分布式测温，为控制器的每一次冷却调整提供依据。']}
+    {id:'air', title:['Internal airflow','柜内气流'], label:['Explore internal air circulation','查看内部循环风路'],
+      body:['Fans circulate air around the battery racks and draw it back through the return duct.','风机驱动空气流经电池架周围，再经回风风道返回风机舱。']},
+    {id:'liquid', title:['Liquid cooling','液冷回路'], label:['Explore the liquid cooling circuit','查看液冷回路'],
+      body:['Cold plates transfer battery heat into the coolant. Supply and return lines connect the racks to the cooling unit.','冷板将电池热量传给冷却液。供液管和回液管连接电池架与冷却机组。']},
+    {id:'sensors', title:['Temperature sensors','温度传感器'], label:['Explore temperature sensors','查看温度传感器'],
+      body:['Contact probes measure the surface temperatures of battery modules and coolant pipes. The controller uses these readings to adjust cooling.','接触式探头测量电池模组和冷却管道的表面温度。控制器根据读数调节冷却输出。']}
   ];
   const root=document.createElement('div');
   root.id='deploymentSystems';root.className='deployment-systems';root.hidden=true;

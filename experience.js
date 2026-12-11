@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ];
   // Elapsed milliseconds at the authored stages of each transition.
   const handoffTimings = [
-    [[INSPECTION_STOP, 0], [CABINET_CLOSED, 500], [PRO_ARRIVAL_STOP, 4000]],
+    [[INSPECTION_STOP, 0], [CABINET_CLOSED, 3000], [PRO_ARRIVAL_STOP, 4000]],
     [[PRO_DEPARTURE_STOP, 0], [PRO_MAX_ARRIVAL_STOP, 3000]],
   ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];

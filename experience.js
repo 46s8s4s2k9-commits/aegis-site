@@ -642,7 +642,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadingModel = Promise.all([
       loadScript('interior.js?v=perf-1'),
       loadScript('outdoor-world.js?v=perf-1'),
-      loadScript('enclosure.js?v=perf-1')
+      loadScript('enclosure.js?v=hd-tour-1')
     ]).then(async () => {
       if (motion.matches || contextLost) return;
       canvas.hidden = false;

@@ -26,16 +26,43 @@ window.createAegisTour = function (stage, onFrame, onError) {
     const time = next / track.fps;
     if (Math.abs(video.currentTime - time) > .25 / track.fps) video.currentTime = time;
   }
-  function source() {
-    const name = stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide';
-    if (name === orientation) return;
-    orientation = name;
-    track = null;
+  let highDefinition = false, lastWidth = 0, lastHeight = 0, lastDensity = 0;
+  const unavailableHD = new Set();
+  function loadFilm(name, hd) {
+    highDefinition = hd;
     frameIndex = presented = -1;
     video.hidden = true;
+    video.src = 'assets/tour-' + name + (hd ? '-hd' : '') + '.mp4';
+  }
+  function mediaError() {
+    if (!active) return;
+    if (highDefinition) {
+      unavailableHD.add(orientation);
+      loadFilm(orientation, false);
+    } else fail();
+  }
+  function source() {
+    const w = stage.clientWidth, h = stage.clientHeight, density = window.devicePixelRatio || 1;
+    if (w === lastWidth && h === lastHeight && density === lastDensity) return;
+    lastWidth = w;
+    lastHeight = h;
+    lastDensity = density;
+    const name = w < h ? 'portrait' : 'wide';
+    const connection = navigator.connection;
+    const limited = connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)
+      || matchMedia('(prefers-reduced-data: reduce)').matches;
+    const [width, height] = name === 'portrait' ? [420, 840] : [1100, 700];
+    const needsHD = Math.max(w / width, h / height) * density > 1.05;
+    const hd = needsHD && !limited && !unavailableHD.has(name);
+    if (name === orientation) {
+      if (hd !== highDefinition) loadFilm(name, hd);
+      return;
+    }
+    orientation = name;
+    track = null;
     const id = ++loading;
     const url = 'assets/tour-' + name;
-    video.src = url + '.mp4';
+    loadFilm(name, hd);
     fetch(url + '.json').then(response => {
       if (!response.ok) throw new Error('Missing tour coordinates');
       return response.json();
@@ -55,7 +82,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   video.addEventListener('loadedmetadata', seek);
   video.addEventListener('loadeddata', present);
   video.addEventListener('seeked', present);
-  video.addEventListener('error', fail);
+  video.addEventListener('error', mediaError);
   function draw(fraction) {
     target = Math.max(0, Math.min(1, fraction));
     source();
@@ -101,7 +128,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     },
     dispose() {
       active = false;
-      video.removeEventListener('error', fail);
+      video.removeEventListener('error', mediaError);
       video.removeAttribute('src');
       video.load();
       video.remove();

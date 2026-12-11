@@ -14,46 +14,76 @@
   let paint = 0;
   let frame = 0;
   let moving = null;
+  let queuedDirection = 0;
+  let nativeDriftUntil = 0;
   let touch = null;
   let settleTimer = 0;
   let heldPosition = null;
   let lastWheel = -Infinity;
-  let lastWheelDirection = 0;
-  let accumulated = 0;
-  let turned = false;
+  let wheelDirection = 0;
+  let wheelDistance = 0;
+  let lastWheelAmount = 0;
+  let wheelTurnAt = -Infinity;
+  let steadyWheelSince = null;
+  let steadyWheelDistance = 0;
+  let layout = null;
+  const panelEffects = new Map();
+  let scrollContainers = new WeakMap();
+
+  function chapterLayout() {
+    if (!layout) {
+      const y = window.scrollY;
+      layout = {
+        viewport: root.clientHeight,
+        panels: panels.map(panel => {
+          const {top, height} = panel.getBoundingClientRect();
+          return {panel, top: top + y, height};
+        })
+      };
+    }
+    return layout;
+  }
 
   function render() {
     paint = 0;
-    const positions = panels.map(panel => panel.getBoundingClientRect());
-    panels.forEach((panel, index) => {
-      const {top, height} = positions[index];
-      const distance = top / Math.max(1, height);
-      panel.style.setProperty('--chapter-enter', Math.max(0, Math.min(1, distance)).toFixed(3));
-      panel.style.setProperty('--chapter-leave', Math.max(0, Math.min(1, -distance)).toFixed(3));
-    });
+    const y = window.scrollY;
+    for (const {panel, top, height} of chapterLayout().panels) {
+      const distance = (top - y) / Math.max(1, height);
+      const enter = Math.max(0, Math.min(1, distance));
+      const leave = Math.max(0, Math.min(1, -distance));
+      const previous = panelEffects.get(panel);
+      if (previous?.enter !== enter) panel.style.setProperty('--chapter-enter', enter.toFixed(3));
+      if (previous?.leave !== leave) panel.style.setProperty('--chapter-leave', leave.toFixed(3));
+      if (previous?.enter !== enter || previous?.leave !== leave) panelEffects.set(panel, {enter, leave});
+    }
   }
 
   function queuePaint() {
     if (!paint) paint = requestAnimationFrame(render);
   }
 
-  const pageTop = panel => panel.getBoundingClientRect().top + window.scrollY;
+  function invalidateLayout() {
+    layout = null;
+    scrollContainers = new WeakMap();
+    queuePaint();
+  }
+
   const tourStops = () => window.aegisExperience?.scrollStops() ?? [];
 
   function nextStop(direction) {
     const y = window.scrollY;
     const stops = tourStops();
     if (stops.length && y <= stops[stops.length - 1] + tolerance) {
-      if (direction < 0) stops.reverse();
-      const stop = stops.find(top => (top - y) * direction > tolerance);
-      if (stop !== undefined) return stop;
+      const first = direction > 0 ? 0 : stops.length - 1;
+      for (let index = first; index >= 0 && index < stops.length; index += direction) {
+        if ((stops[index] - y) * direction > tolerance) return stops[index];
+      }
     }
 
     // From the bottom of one chapter, turn to the top of the next. The
     // interior of a chapter taller than the viewport remains freely scrollable.
-    const viewport = root.clientHeight;
-    for (const panel of panels) {
-      const top = pageTop(panel);
+    const {viewport, panels} = chapterLayout();
+    for (const {top} of panels) {
       const distance = top - y;
       if (direction > 0 && distance > tolerance && distance <= viewport + tolerance) return top;
       if (direction < 0 && distance >= -tolerance && distance < viewport - tolerance) {
@@ -67,6 +97,7 @@
     cancelAnimationFrame(frame);
     clearTimeout(settleTimer);
     moving = null;
+    queuedDirection = 0;
   }
 
   function glide(to, direction, immediate = false) {
@@ -79,7 +110,7 @@
     moving = {direction, from};
 
     function tick(now) {
-      if (Math.abs(window.scrollY - written) > tolerance) {
+      if (now > nativeDriftUntil && Math.abs(window.scrollY - written) > tolerance) {
         stop();
         queueSettle();
         return;
@@ -89,8 +120,13 @@
       const eased = t ** 3 * (10 + t * (-15 + 6 * t));
       window.scrollTo({top: from + (to - from) * eased, behavior: 'instant'});
       written = window.scrollY;
-      if (t < 1) frame = requestAnimationFrame(tick);
-      else stop();
+      if (t < 1) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      const next = queuedDirection;
+      stop();
+      if (next) step(next);
     }
 
     if (immediate || reduced.matches) tick(began);
@@ -98,9 +134,20 @@
   }
 
   function step(direction) {
-    if (moving?.direction === direction) return;
+    heldPosition = null;
+    if (moving?.direction === direction) {
+      // Remember at most one deliberate turn while the camera is already moving.
+      queuedDirection = direction;
+      return;
+    }
     const to = moving?.direction === -direction ? moving.from : nextStop(direction);
     if (to !== null) glide(to, direction);
+  }
+
+  function takeScrollInput(event) {
+    if (event.cancelable) event.preventDefault();
+    // Some browsers only let the first wheel event cancel native scrolling.
+    else nativeDriftUntil = performance.now() + wheelGestureGap;
   }
 
   function settle() {
@@ -111,14 +158,11 @@
     heldPosition = null;
     const stops = tourStops();
     if (!stops.length || y > stops[stops.length - 1] + tolerance) {
-      const panel = panels.find(panel => {
-        const distance = pageTop(panel) - y;
-        return distance > tolerance && distance < root.clientHeight - tolerance;
-      });
-      if (!panel) return;
-      const top = pageTop(panel);
+      const {viewport, panels} = chapterLayout();
+      const next = panels.find(({top}) => top - y > tolerance && top - y < viewport - tolerance);
+      if (!next) return;
       stops.length = 0;
-      stops.push(top - root.clientHeight, top);
+      stops.push(next.top - viewport, next.top);
     }
     const nearest = stops.reduce((a, b) => Math.abs(a - y) <= Math.abs(b - y) ? a : b);
     if (Math.abs(nearest - y) > tolerance) glide(nearest, Math.sign(nearest - y));
@@ -135,42 +179,73 @@
   }
 
   function nestedScroll(target, direction) {
-    for (let node = target; node instanceof Element && node !== document.body; node = node.parentElement) {
-      if (node.scrollHeight <= node.clientHeight + tolerance || !/auto|scroll/.test(getComputedStyle(node).overflowY)) continue;
-      if (direction < 0 ? node.scrollTop > 1 : node.scrollTop + node.clientHeight < node.scrollHeight - 1) return true;
+    if (!(target instanceof Element)) return false;
+    let containers = scrollContainers.get(target);
+    if (!containers) {
+      containers = [];
+      for (let node = target; node instanceof Element && node !== document.body; node = node.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(node).overflowY)) containers.push(node);
+      }
+      scrollContainers.set(target, containers);
     }
-    return false;
+    return containers.some(node => direction < 0
+      ? node.scrollTop > 1
+      : node.scrollTop + node.clientHeight < node.scrollHeight - 1);
   }
 
   window.addEventListener('wheel', event => {
-    if (ignored(event) || !event.cancelable || event.ctrlKey || event.metaKey || event.shiftKey ||
-        !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    const unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? root.clientHeight : 1;
-    const delta = event.deltaY * unit;
-    const direction = Math.sign(delta);
+    if (ignored(event) || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // Read deltaMode first so older browsers report matching delta units.
+    const mode = event.deltaMode;
+    if (!event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const direction = Math.sign(event.deltaY);
+    if (nestedScroll(event.target, direction)) return;
+
     const now = event.timeStamp;
-    const amount = Math.abs(delta);
-    const fresh = now - lastWheel > wheelGestureGap || direction !== lastWheelDirection;
-    if (nestedScroll(event.target, direction) ||
-        (!moving && nextStop(direction) === null && (fresh || !turned))) {
+    const unit = mode === 1 ? 20 : mode === 2 ? chapterLayout().viewport : 1;
+    const amount = Math.abs(event.deltaY) * unit;
+    const fresh = now - lastWheel > wheelGestureGap || direction !== wheelDirection;
+    if (fresh) {
+      wheelDistance = 0;
+      wheelTurnAt = -Infinity;
+      steadyWheelSince = null;
+      steadyWheelDistance = 0;
+    }
+
+    // A fading tail stays with its original turn. A renewed push can queue the
+    // next turn, and holding a wheel firmly can keep advancing one stop at a time.
+    const turned = Number.isFinite(wheelTurnAt);
+    const renewed = turned && now - wheelTurnAt >= 120 &&
+      amount >= wheelThreshold / 2 && amount >= 1.75 * lastWheelAmount;
+    if (turned && amount >= wheelThreshold / 3 && amount >= .97 * lastWheelAmount) {
+      steadyWheelSince ??= now;
+      steadyWheelDistance += amount;
+    } else {
+      steadyWheelSince = null;
+      steadyWheelDistance = 0;
+    }
+    const sustained = !moving && steadyWheelSince !== null &&
+      now - steadyWheelSince >= 180 && steadyWheelDistance >= wheelThreshold * 3;
+    lastWheel = now;
+    wheelDirection = direction;
+    lastWheelAmount = amount;
+
+    if (!moving && nextStop(direction) === null && (!turned || renewed || sustained)) {
       lastWheel = -Infinity;
       return;
     }
-    event.preventDefault();
-    if (fresh) {
-      accumulated = 0;
-      turned = false;
+    takeScrollInput(event);
+    if (turned && !renewed && !sustained) return;
+    if (renewed || sustained) {
+      wheelDistance = 0;
+      wheelTurnAt = -Infinity;
     }
-    lastWheelDirection = direction;
-    lastWheel = now;
-    // A continuous wheel gesture advances once, including its momentum tail.
-    if (turned) return;
-    accumulated += amount;
-    if (accumulated >= wheelThreshold) {
-      heldPosition = null;
-      turned = true;
-      step(direction);
-    }
+    wheelDistance += amount;
+    if (wheelDistance < wheelThreshold) return;
+    wheelTurnAt = now;
+    steadyWheelSince = null;
+    steadyWheelDistance = 0;
+    step(direction);
   }, {passive: false});
 
   window.addEventListener('touchstart', event => {
@@ -181,7 +256,7 @@
   }, {passive: true});
 
   window.addEventListener('touchmove', event => {
-    if (!touch || event.touches.length !== 1 || !event.cancelable || ignored(event)) return;
+    if (!touch || event.touches.length !== 1 || ignored(event)) return;
     const {clientX, clientY} = event.touches[0];
     const dy = touch.y - clientY;
     if (!touch.turned) {
@@ -192,10 +267,9 @@
         return;
       }
     }
-    event.preventDefault();
+    takeScrollInput(event);
     if (!touch.turned && Math.abs(dy) >= touchThreshold) {
       touch.turned = true;
-      heldPosition = null;
       step(Math.sign(dy));
     }
   }, {passive: false});
@@ -224,7 +298,6 @@
     else return;
     if ((!moving && nextStop(direction) === null) || nestedScroll(event.target, direction)) return;
     event.preventDefault();
-    heldPosition = null;
     if (!event.repeat || !moving) step(direction);
   });
 
@@ -233,14 +306,16 @@
     touch = null;
     heldPosition = null;
     lastWheel = -Infinity;
-    queuePaint();
+    nativeDriftUntil = 0;
+    invalidateLayout();
   }
   window.aegisChapters = {
     goTo(target, options = {}) {
       const panel = typeof target === 'string' ? document.getElementById(target.replace(/^#/, '')) : target;
       if (!panels.includes(panel)) return false;
       reset();
-      glide(pageTop(panel), 0, Boolean(options.immediate));
+      const targetTop = chapterLayout().panels.find(item => item.panel === panel).top;
+      glide(targetTop, 0, Boolean(options.immediate));
       return true;
     },
     holdPosition() {
@@ -259,8 +334,12 @@
     if (interrupted) queueSettle();
   });
   window.addEventListener('pagehide', reset);
-  window.addEventListener('pageshow', queuePaint);
+  window.addEventListener('pageshow', invalidateLayout);
   reduced.addEventListener('change', reset);
-  if (journey && 'ResizeObserver' in window) new ResizeObserver(queuePaint).observe(journey);
+  if ('ResizeObserver' in window) {
+    const resize = new ResizeObserver(invalidateLayout);
+    for (const panel of panels) resize.observe(panel);
+    if (journey) resize.observe(journey);
+  }
   queuePaint();
 })();

@@ -91,6 +91,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let scrollDistance = 1, layoutWidth = 0, lastScrollFraction = 0;
   let lastRenderTime = -Infinity;
   let lastRenderProgress = -1;
+  let storyProgress = -1;
+  let journeyBottom = Infinity;
+  let sectionScrollStops = [];
   let detailIndex = -1;
   let copyArrival = null;
   let canRotate = false;
@@ -98,6 +101,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const orbit = { yaw: 0, pitch: 0 };
   const desiredOrbit = { yaw: 0, pitch: 0 };
   const stage = el('stage');
+  const journey = el('journey');
+  const product = el('product');
   const annotations = [el('airLabel'), el('liquidLabel'), el('sensorLabel')];
   let staticVariant = 'pro', staticView = 'wide';
   const viewData=JSON.parse(el('deploymentViews').textContent);
@@ -128,6 +133,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return fraction * fraction * (3 - 2 * fraction);
   }
   function updateStory() {
+    storyProgress = progress;
     openingCopy.inert = enabled && !motion.matches && progress >= .32;
     const center = smooth(.23, .38, progress);
     stage.style.setProperty('--center', center.toFixed(4));
@@ -169,6 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
       Math.max(smooth(.72,.76,progress)*(1-smooth(.86,.89,progress)),explore),
       smooth(.86,.895,progress)
     ];
+    const productWidth = product.clientWidth;
     for (const [i, key] of ['air', 'liquid', 'sensors'].entries()) {
       const point = positions?.[key];
       const label = annotations[i];
@@ -178,17 +185,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (visible) {
         label.style.left = (clamp(point.x) * 100).toFixed(2) + '%';
         label.style.top = (clamp(point.y) * 100).toFixed(2) + '%';
-        label.classList.toggle('flip', (1 - point.x) * el('product').clientWidth < 190);
+        label.classList.toggle('flip', (1 - point.x) * productWidth < 190);
       }
     }
     // Rotating the system can project labels onto one another. Keep the clearest
     // label in each space instead of covering the model with overlapping text.
-    const occupied = [];
-    if (!annotations.some(label => Number(label.style.opacity) >= .05)) return;
+    const visibleLabels = annotations.filter(label => Number(label.style.opacity) >= .05);
+    if (!visibleLabels.length) return;
     const copy = el('detailCopy').getBoundingClientRect();
-    for (const label of annotations) {
-      if (Number(label.style.opacity) < .05) continue;
-      const rect = label.querySelector('span').getBoundingClientRect();
+    const bounds = visibleLabels.map(label => [label, label.querySelector('span').getBoundingClientRect()]);
+    const occupied = [];
+    for (const [label, rect] of bounds) {
       const overlaps = (other) => rect.left < other.right + 5 && rect.right > other.left - 5
         && rect.top < other.bottom + 5 && rect.bottom > other.top - 5;
       if (rect.left < 8 || rect.right > innerWidth - 8 || rect.bottom > innerHeight - 45 || overlaps(copy)
@@ -242,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function updateDeployment() {
     const visible=progress>1.30;
+    if (!visible && el('deploymentCopy').hidden) return;
     if ((!tour || renderer) && progress > 1.08) loadLandscape('desert');
     if ((!tour || renderer) && progress > 3.05) loadLandscape('coast');
     const field=smooth(1.30,1.48,progress),coast=smooth(3.36,3.54,progress);
@@ -303,6 +311,8 @@ document.addEventListener('DOMContentLoaded', () => {
     canvas.classList.remove('dragging');
   }
   function setRotationEnabled(value) {
+    const label = words[lang][value ? 'rotateCanvas' : 'canvas'];
+    if (value === canRotate && canvas.getAttribute('aria-label') === label) return;
     if (canRotate !== value) {
       canRotate = value;
       canvas.classList.toggle('rotatable', value);
@@ -319,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el('hint').hidden = !enabled || !value;
     const hint = value ? words[lang][matchMedia('(hover: none)').matches ? 'touchHint' : 'rotateHint'] : '';
     if (el('hintText').textContent !== hint) el('hintText').textContent = hint;
-    canvas.setAttribute('aria-label', words[lang][value ? 'rotateCanvas' : 'canvas']);
+    canvas.setAttribute('aria-label', label);
   }
   function clearOrbit() {
     orbit.yaw = desiredOrbit.yaw = 0;
@@ -363,15 +373,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!pendingFrame && enabled && !document.hidden) pendingFrame = requestAnimationFrame(paint);
   }
   function measure() {
-    el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
-    const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
-    const width = stage.clientWidth;
+    journey.style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
+    const nextDistance = Math.max(1, journey.offsetHeight - stage.offsetHeight);
+    const width = innerWidth;
     if (enabled && layoutWidth && width !== layoutWidth && lastScrollFraction > 0 && lastScrollFraction <= 1) {
       // Keep the current camera position when rotation changes the length of the sticky rail.
       window.scrollTo(0, lastScrollFraction * nextDistance);
     }
     layoutWidth = width;
     scrollDistance = nextDistance;
+    sectionScrollStops = sectionMotion.map(([p]) => scrollAt(p));
+    journeyBottom = journey.getBoundingClientRect().bottom + window.scrollY;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
     if(size!==landscapeSize){landscapeSize=size;frameLandscapes();}
@@ -380,6 +392,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function showScene(value) {
     enabled = value;
+    storyProgress = -1;
     const useStills = !enabled || motion.matches;
     if (useStills) {
       stillIntro.append(openingCopy);
@@ -415,11 +428,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function paint(time) {
     pendingFrame = 0;
     if (!enabled) return;
+    const y = window.scrollY;
     // WebKit may clamp scrollY before dispatching the rotation resize.
-    if (stage.clientWidth === layoutWidth) lastScrollFraction = window.scrollY / scrollDistance;
+    if (innerWidth === layoutWidth) lastScrollFraction = y / scrollDistance;
     // A scrollbar drag or an assistive scroll takes priority over autoplay.
-    if (playing && Math.abs(window.scrollY - playbackScroll) > 1) stopPlayback();
-    if (!playing && el('journey').getBoundingClientRect().bottom <= 0) {
+    if (playing && Math.abs(y - playbackScroll) > 1) stopPlayback();
+    if (!playing && journeyBottom - y <= 0) {
       leaveInspection();
       progress = END;
       lastRenderProgress = -1;
@@ -429,22 +443,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const elapsed = lastFrameTime ? Math.max(0, Math.min(time - lastFrameTime, 80)) : 16;
     lastFrameTime = time;
     weatherTime = time/1000;
-    let target;
     if (playing) {
       progress = sequence(untravel(travel(playbackFrom) + (time - playbackStart) / 5200));
       window.scrollTo(0, scrollAt(progress));
       playbackScroll = window.scrollY;
-      target = progress;
       if (progress === END) stopPlayback();
     } else {
-      target = motion.matches ? staticProgress() : progressAt(window.scrollY);
-      // Smooth coarse mouse-wheel steps while keeping the same camera path on reversal.
-      progress += (target - progress) * (1 - Math.exp(-elapsed / 110));
-      if (Math.abs(target - progress) < .00001 || motion.matches) progress = target;
+      // The chapter controller already eases the scroll position.
+      progress = motion.matches ? staticProgress() : progressAt(y);
     }
-    if (!tourFailed && (playing || target < .96 || target > 1.03)) leaveInspection();
-    setRotationEnabled(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
-    inspection.setAvailable(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
+    if (!tourFailed && (playing || progress < .96 || progress > 1.03)) leaveInspection();
+    const inspectable = Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025;
+    setRotationEnabled(inspectable);
+    inspection.setAvailable(inspectable);
     if (progress <= .92 || progress >= 1.10) clearOrbit();
     const response = motion.matches ? 1 : 1 - Math.exp(-elapsed / 65);
     for (const axis of ['yaw', 'pitch']) {
@@ -454,16 +465,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const orbitMoving = orbit.yaw !== desiredOrbit.yaw || orbit.pitch !== desiredOrbit.pitch;
     const animateSystems = progress > .58 && progress <= 5.40 && !motion.matches;
     const viewChanged = progress !== lastRenderProgress || orbitMoving;
-    if (viewChanged) updateStory();
+    if (progress !== storyProgress) updateStory();
     if (!renderer) {
       if (progress > 0 || playing) startTour();
       const ready = tour?.draw(travel(progress) / travel(END));
       const interactive = !playing && progress >= .96 && progress <= 1.03;
-      inspectButton.hidden = !interactive;
-      inspectButton.setAttribute('aria-busy', String(Boolean(loadingModel)));
-      inspectButton.setAttribute('aria-disabled', String(modelFailed || contextLost));
-      inspectButton.textContent = modelFailed || contextLost ? '3D unavailable' : loadingModel ? 'Loading 3D…' : 'Open 3D model';
-      poster.hidden = Boolean(ready);
+      if (inspectButton.hidden === interactive) inspectButton.hidden = !interactive;
+      if (interactive) {
+        const busy = String(Boolean(loadingModel));
+        const unavailable = modelFailed || contextLost;
+        const disabled = String(unavailable);
+        const label = unavailable ? '3D unavailable' : loadingModel ? 'Loading 3D…' : 'Open 3D model';
+        if (inspectButton.getAttribute('aria-busy') !== busy) inspectButton.setAttribute('aria-busy', busy);
+        if (inspectButton.getAttribute('aria-disabled') !== disabled) inspectButton.setAttribute('aria-disabled', disabled);
+        if (inspectButton.textContent !== label) inspectButton.textContent = label;
+      }
+      if (poster.hidden !== Boolean(ready)) poster.hidden = Boolean(ready);
       if (viewChanged) {
         updateDeployment();
         updateAnnotations();
@@ -475,7 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
         poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;
       }
       lastRenderProgress = progress;
-      if (playing || Math.abs(target - progress) >= .00001) queue();
+      if (playing) queue();
       return;
     }
     const hoverMoving = renderer.isHoverAnimating?.();
@@ -500,7 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
     playbackLabel();
-    if (playing || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
+    if (playing || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
   }
   function reset() {
     inspection.clear();
@@ -626,7 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.aegisExperience = {
     get playing() { return playing; },
     scrollStops() {
-      return enabled && !motion.matches ? sectionMotion.map(([p]) => scrollAt(p)) : [];
+      return enabled && !motion.matches ? sectionScrollStops.slice() : [];
     },
     modelTransitionDuration(from, to) {
       if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;

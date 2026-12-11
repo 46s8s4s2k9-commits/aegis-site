@@ -12,7 +12,7 @@ async function createAegisEnclosure(canvas) {
   const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
   let renderer;
   try {
-    const attributes = {alpha:true, antialias:!compact, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance'};
+    const attributes = {alpha:true, antialias:!compact || (window.devicePixelRatio || 1) < 1.5, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance'};
     const context = canvas.getContext('webgl2',attributes);
     if (!context) return null;
     renderer = new THREE.WebGLRenderer({canvas, context, ...attributes});
@@ -1350,11 +1350,28 @@ async function createAegisEnclosure(canvas) {
     for(const [node,visible] of hidden)node.visible=visible;
   }
 
+  // Allow extra pixels for inspection and back off on GPUs that miss the 30 fps target.
+  let resolutionScale = 1, slowFrames = 0, fastFrames = 0, previousDraw = 0;
   function draw(progress=0,time=0,orbit=null) {
     if(disposed || renderer.getContext().isContextLost()) return false;
     const w=Math.max(1,canvas.clientWidth || canvas.width),h=Math.max(1,canvas.clientHeight || canvas.height);
-    const pixelBudget = compact ? 500000 : 1300000;
-    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.5, Math.sqrt(pixelBudget / (w*h)));
+    const now = performance.now();
+    const interval = now - previousDraw;
+    previousDraw = now;
+    // Ignore idle gaps and isolated stalls when deciding whether to resize the buffer.
+    const continuous = progress > .58 && interval < 250 && !document.hidden;
+    slowFrames = continuous && interval > 48 ? slowFrames + 1 : 0;
+    fastFrames = continuous && interval < 38 ? fastFrames + 1 : 0;
+    if (slowFrames >= 8) {
+      resolutionScale = Math.max(.65, resolutionScale - .175);
+      slowFrames = 0;
+    } else if (fastFrames >= 150) {
+      resolutionScale = Math.min(1, resolutionScale + .175);
+      fastFrames = 0;
+    }
+    const pixelBudget = compact ? 1500000 : 3200000;
+    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 2.5 : 2,
+      Math.sqrt(pixelBudget / (w*h))) * resolutionScale;
     if(w!==width || h!==height || ratio!==pixelRatio) {
       renderer.setPixelRatio(ratio); renderer.setSize(w,h,false);
       renderer.getDrawingBufferSize(shadowViewport);

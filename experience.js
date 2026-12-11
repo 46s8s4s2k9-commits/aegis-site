@@ -54,16 +54,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (value) => Math.min(1, Math.max(0, value));
   const END = 5.40;
-  // Rest at the opening, the four cutaway views, and the two deployment sequences.
-  const sectionStops = [0, .49, .66, .79, .91, 1, 1.78, 2.085, 2.38, 2.705, 3.80, 4.105, 4.40, 4.725, END];
+  // Each stop pairs tour progress with cumulative visible cabinet change.
+  // Sampled between stops from the desktop and portrait model renders with ambient animation frozen.
+  const sectionMotion = [
+    [0, 0], [0.49, 60], [0.66, 96], [0.79, 126], [0.91, 135],
+    [1, 146], [1.78, 219], [2.085, 377], [2.38, 534], [2.705, 735],
+    [3.8, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
+  ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
-  function mapTravel(value, from, to) {
-    const index = Math.max(1, travelPoints.findIndex(point => point[from] >= value));
-    const a = travelPoints[index-1], b = travelPoints[index];
-    return a[to] + (Math.max(a[from], Math.min(b[from],value))-a[from]) / (b[from]-a[from]) * (b[to]-a[to]);
+  function interpolatePath(points, value, from, to) {
+    const next = points.findIndex(point => point[from] >= value);
+    const index = next < 0 ? points.length - 1 : Math.max(1, next);
+    const a = points[index - 1], b = points[index];
+    const fraction = clamp((value - a[from]) / (b[from] - a[from]));
+    return a[to] + fraction * (b[to] - a[to]);
   }
-  const travel = p => mapTravel(Math.min(END,Math.max(0,p)),0,1);
-  const untravel = y => mapTravel(Math.min(travelPoints[travelPoints.length - 1][1],Math.max(0,y)),1,0);
+  const travel = p => interpolatePath(travelPoints, p, 0, 1);
+  const untravel = y => interpolatePath(travelPoints, y, 1, 0);
+  const cabinetChangeAt = p => interpolatePath(sectionMotion, p, 0, 1);
   const scrollAt = p => travel(p) / travel(END) * scrollDistance;
   const progressAt = y => sequence(untravel(y / scrollDistance * travel(END)));
   const sequence = value => Math.min(END, Math.max(0, value));
@@ -615,7 +623,15 @@ document.addEventListener('DOMContentLoaded', () => {
   restoreExteriorLink();
   window.aegisExperience = {
     get playing() { return playing; },
-    scrollStops() { return enabled && !motion.matches ? sectionStops.map(scrollAt) : []; },
+    scrollStops() {
+      return enabled && !motion.matches ? sectionMotion.map(([p]) => scrollAt(p)) : [];
+    },
+    modelTransitionDuration(from, to) {
+      if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;
+      const change = Math.abs(cabinetChangeAt(progressAt(to)) - cabinetChangeAt(progressAt(from)));
+      // Allow time to ease in and out, then add time in proportion to the cabinet change.
+      return 510 + 4 * change;
+    },
     seek(p) {
       stopPlayback();
       inspection.clear();

@@ -6,7 +6,7 @@
   const root = document.documentElement;
   const journey = document.getElementById('journey');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const duration = 540;
+  const chapterDuration = 540;
   const tolerance = 2;
   const wheelThreshold = 56;
   const touchThreshold = 48;
@@ -73,6 +73,7 @@
     stop();
     window.aegisExperience?.stop();
     const from = window.scrollY;
+    const duration = window.aegisExperience?.modelTransitionDuration?.(from, to) ?? chapterDuration;
     const began = performance.now();
     let written = from;
     moving = {direction, from};

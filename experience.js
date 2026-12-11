@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ['Internal airflow', 'Fans circulate air around the racks. Ducts carry the air back to the fan bay.'],
         ['Liquid cooling', 'Coolant absorbs heat in the rack cold plates and carries it back to the cooling unit.'],
         ['Temperature sensing', 'Probes on the racks and coolant lines measure temperature at several points inside the cabinet.'],
+        ['Explore in 3D', 'Rotate the cabinet and inspect its cooling components.'],
       ],
       deploymentAudience: {pro: 'Designed for solar storage in hot, dry inland climates.', 'pro-max': 'Designed for hot, humid coastal and island sites.'},
       deploymentHardware: 'Pro Max adds circulation fans and temperature probes to the Pro layout.',
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ['柜内气流', '风机驱动空气流经电池架周围，再经风道返回风机舱。'],
         ['液冷回路', '冷却液在电池架的冷板内吸收热量，再将热量带回冷却机组。'],
         ['温度监测', '安装在电池架和冷却管路上的探头测量柜内多个位置的温度。'],
+        ['探索三维模型', '旋转储能柜，查看内部冷却部件。'],
       ],
       deploymentAudience: {pro: '面向炎热干燥的内陆光伏储能站设计。', 'pro-max': '面向炎热潮湿的沿海及海岛储能站设计。'},
       deploymentHardware: '与 Pro 相比，Pro Max 的设计增加了循环风机和测温点。',
@@ -128,11 +130,13 @@ document.addEventListener('DOMContentLoaded', () => {
     stage.style.setProperty('--model-scale', (1 + .10 * center).toFixed(4));
     stage.style.setProperty('--hero-opacity', (1 - smooth(.22, .33, progress)).toFixed(4));
     stage.style.setProperty('--hero-shift', (-25 * center).toFixed(1) + 'px');
-    const opacity = smooth(.32, .39, progress) * (1 - smooth(.95, .98, progress));
+    const exploring = progress >= .96 && progress <= 1.03;
+    const opacity = exploring ? 1 : smooth(.32, .39, progress) * (1 - smooth(.95, .96, progress));
+    el('detailCopy').classList.toggle('is-exploring', exploring);
     stage.style.setProperty('--detail-opacity', opacity.toFixed(4));
     el('detailCopy').hidden = opacity === 0;
     el('detailCopy').setAttribute('aria-hidden', String(opacity < .05));
-    const index = progress < .58 ? 0 : progress < .72 ? 1 : progress < .86 ? 2 : 3;
+    const index = exploring ? 4 : progress < .58 ? 0 : progress < .72 ? 1 : progress < .86 ? 2 : 3;
     if (index !== detailIndex) {
       detailIndex = index;
       el('detailTitle').textContent = words[lang].details[index][0];
@@ -447,7 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
       inspectButton.hidden = !interactive;
       inspectButton.setAttribute('aria-busy', String(Boolean(loadingModel)));
       inspectButton.setAttribute('aria-disabled', String(modelFailed || contextLost));
-      inspectButton.textContent = modelFailed || contextLost ? '3D unavailable' : loadingModel ? 'Loading 3D…' : 'Inspect in 3D';
+      inspectButton.textContent = modelFailed || contextLost ? '3D unavailable' : loadingModel ? 'Loading 3D…' : 'Open 3D model';
       poster.hidden = Boolean(ready);
       if (viewChanged) {
         updateDeployment();
@@ -629,6 +633,7 @@ document.addEventListener('DOMContentLoaded', () => {
   inspectButton.addEventListener('click', () => {
     if (modelFailed || contextLost || loadingModel) return;
     window.aegisExperience.seek(1);
+    inspectButton.focus({preventScroll:true});
     focusModel = true;
     loadModel();
   });
@@ -680,17 +685,19 @@ document.addEventListener('DOMContentLoaded', () => {
       disposeTour();
       canvas.hidden = false;
       poster.hidden = true;
-      if (focusModel && document.activeElement === inspectButton) {
-        canvas.tabIndex = 0;
-        canvas.focus({preventScroll:true});
-      }
-      inspectButton.hidden = true;
     }).catch(() => {
       modelFailed = true;
       if (tourFailed) showScene(false);
     }).finally(() => {
       canvas.hidden = !renderer;
       canvas.style.removeProperty('visibility');
+      if (renderer) {
+        if (focusModel && document.activeElement === inspectButton) {
+          canvas.tabIndex = 0;
+          canvas.focus({preventScroll:true});
+        }
+        inspectButton.hidden = true;
+      }
       focusModel = false;
       loadingModel = null;
       lastRenderProgress = -1;

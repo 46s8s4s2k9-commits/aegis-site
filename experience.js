@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let playbackScroll = 0;
   let progress = 0;
   let lastFrameTime = 0;
-  let scrollDistance = 1;
+  let scrollDistance = 1, layoutWidth = 0;
   let lastRenderTime = -Infinity;
   let lastRenderProgress = -1;
   let detailIndex = -1;
@@ -341,10 +341,13 @@ document.addEventListener('DOMContentLoaded', () => {
     el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
     const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
     const y = window.scrollY;
-    if (enabled && scrollDistance > 1 && nextDistance !== scrollDistance && y > 0 && y <= scrollDistance) {
+    const width = stage.clientWidth;
+    if (enabled && layoutWidth && width !== layoutWidth && scrollDistance > 1 &&
+        nextDistance !== scrollDistance && y > 0 && y <= scrollDistance) {
       // Keep the current camera position when rotation changes the length of the sticky rail.
       window.scrollTo(0, y / scrollDistance * nextDistance);
     }
+    layoutWidth = width;
     scrollDistance = nextDistance;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;

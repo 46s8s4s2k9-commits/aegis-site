@@ -653,7 +653,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // Give the closing panels, outdoor arrival, and reopening more time within this single turn.
       const proHandoffChange = Math.max(0,
         cabinetChangeAt(Math.min(end, PRO_ARRIVAL_STOP)) - cabinetChangeAt(Math.max(start, INSPECTION_STOP)));
-      return 510 + 4 * change + 13 * proHandoffChange;
+      const duration = 510 + 4 * change + 13 * proHandoffChange;
+      const handoffShare = change > 0 ? proHandoffChange / change : 0;
+      // Halve the pace within the Pro handoff, including partial turns and reversals.
+      return duration * (1 + handoffShare);
     },
     seek(p) {
       stopPlayback();

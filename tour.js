@@ -9,6 +9,12 @@ window.createAegisTour = function (stage, onFrame, onError) {
   video.setAttribute('aria-hidden', 'true');
   video.hidden = true;
   stage.insertBefore(video, document.getElementById('product'));
+  const quality = document.createElement('button');
+  quality.type = 'button';
+  quality.className = 'inspect-model tour-quality';
+  quality.hidden = true;
+  stage.append(quality);
+  let preferHD = false;
   let orientation = '', track = null, target = 0;
   let failed = false, active = true, loading = 0;
   let frameIndex = -1, presented = -1;
@@ -38,6 +44,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     if (!active) return;
     if (highDefinition) {
       unavailableHD.add(orientation);
+      quality.hidden = true;
       loadFilm(orientation, false);
     } else fail();
   }
@@ -53,7 +60,10 @@ window.createAegisTour = function (stage, onFrame, onError) {
       || matchMedia('(prefers-reduced-data: reduce)').matches;
     const [width, height] = name === 'portrait' ? [420, 840] : [1100, 700];
     const needsHD = Math.max(w / width, h / height) * density > 1.05;
-    const hd = needsHD && !limited && !unavailableHD.has(name);
+    const hdAvailable = !unavailableHD.has(name);
+    quality.hidden = !(needsHD && limited && hdAvailable);
+    quality.textContent = preferHD ? 'Use less data' : 'View in HD';
+    const hd = needsHD && (!limited || preferHD) && hdAvailable;
     if (name === orientation) {
       if (hd !== highDefinition) loadFilm(name, hd);
       return;
@@ -72,6 +82,12 @@ window.createAegisTour = function (stage, onFrame, onError) {
       present();
     }).catch(() => { if (id === loading) fail(); });
   }
+  quality.addEventListener('click', () => {
+    preferHD = !preferHD;
+    lastWidth = 0;
+    source();
+    onFrame();
+  });
   function present() {
     if (!active || !track || video.readyState < 2) return;
     presented = Math.min(track.frames.length - 1, Math.round(video.currentTime * track.fps));
@@ -128,6 +144,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     },
     dispose() {
       active = false;
+      quality.remove();
       video.removeEventListener('error', mediaError);
       video.removeAttribute('src');
       video.load();

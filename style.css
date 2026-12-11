@@ -237,3 +237,7 @@ html[lang=zh-Hans] h1 em { font-family: "Songti SC","Noto Serif CJK SC",serif; f
 .tour-film { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
 .inspect-model { pointer-events:auto; border:1px solid #697879; border-radius:4px; padding:10px 16px; background:#fafaf8; color:#253335; }
 .inspect-model:disabled { cursor:progress; }
+.tour-quality {
+  position: absolute; right: var(--side); bottom: max(17px, env(safe-area-inset-bottom));
+  z-index: 6; min-height: 44px;
+}

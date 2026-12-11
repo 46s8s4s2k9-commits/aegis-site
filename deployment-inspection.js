@@ -41,6 +41,7 @@ window.createAegisDeploymentInspection = function ({stage, getLanguage}) {
     panel.style.left=margin+'px';panel.style.top=Math.max(74,top)+'px';
   }
   function clear(restore=false){
+    if (active < 0) return;
     const previous=active;stopLeave();active=-1;pinned=false;panel.hidden=true;
     buttons.forEach(button=>{button.setAttribute('aria-expanded','false');button.classList.remove('active');});
     if(restore&&previous>=0&&!buttons[previous].hidden){restoringFocus=true;buttons[previous].focus({preventScroll:true});restoringFocus=false;}

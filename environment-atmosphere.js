@@ -8,12 +8,6 @@ window.createAegisAtmosphere = function ({canvas, stage}) {
   const smooth = (a,b,x) => { const t=clamp((x-a)/(b-a)); return t*t*(3-2*t); };
   const fract = x => x-Math.floor(x);
   const hash = (x,y=0) => fract(Math.sin(x*127.1+y*311.7+18.37)*43758.5453);
-  const noise = (x,y) => {
-    const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
-    const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
-    return (hash(ix,iy)*(1-u)+hash(ix+1,iy)*u)*(1-v)+
-      (hash(ix,iy+1)*(1-u)+hash(ix+1,iy+1)*u)*v;
-  };
   let width=0,height=0,ratio=0,dead=false;
   const grains=Array.from({length:180},(_,i)=>({
     x:hash(i+11),y:hash(i+359),z:hash(i+151),phase:hash(i+683),length:hash(i+37)
@@ -22,40 +16,20 @@ window.createAegisAtmosphere = function ({canvas, stage}) {
     x:hash(i+840),y:hash(i+1221),depth:hash(i+609),phase:hash(i+777)
   }));
 
-  // Irregular filaments have no circular gradient edges. Their alpha contains
-  // continuous multi-scale turbulence, so slow movement never flickers.
-  function makeRibbon(color, seed) {
-    const image=document.createElement('canvas');image.width=512;image.height=112;
-    const c=image.getContext('2d'),pixels=c.createImageData(image.width,image.height);
-    for(let y=0;y<image.height;y++) for(let x=0;x<image.width;x++) {
-      const u=x/(image.width-1),v=y/(image.height-1);
-      const bend=(noise(u*7+seed,seed*.13)-.5)*.36;
-      const center=.52+bend+Math.sin(u*15+seed)*.035;
-      const band=Math.exp(-Math.pow((v-center)/(.15+noise(u*4,seed)*.08),2)*2.5);
-      const billow=noise(u*9+seed,v*4+seed)*.50+noise(u*23,v*9+seed)*.29+
-        noise(u*61+seed,v*23)*.15+noise(u*141,v*46+seed)*.06;
-      const thin=smooth(.23,.71,billow);
-      const edge=smooth(0,.16,u)*(1-smooth(.82,1,u));
-      const i=(y*image.width+x)*4;
-      pixels.data[i]=color[0];pixels.data[i+1]=color[1];pixels.data[i+2]=color[2];
-      pixels.data[i+3]=Math.round(255*band*thin*edge);
-    }
-    c.putImageData(pixels,0,0);return image;
-  }
-  const dust=[makeRibbon([196,164,116],3),makeRibbon([221,194,147],19)];
-  const spray=[makeRibbon([160,181,191],11),makeRibbon([198,212,216],29)];
-
+  const sheet = new Image();
+  sheet.src = 'assets/weather-ribbons.webp';
   function resize() {
     if(dead)return;
     const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
-    const d=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(2200000/(w*h)));
+    const d=Math.min(window.devicePixelRatio||1,1,Math.sqrt(900000/(w*h)));
     if(w===width&&h===height&&d===ratio)return;
     width=w;height=h;ratio=d;
     canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
     ctx.setTransform(d,0,0,d,0,0);
   }
 
-  function ribbons(images, time, strength, ground, terrainVisible, detail, coastal) {
+  function ribbons(row, time, strength, ground, terrainVisible, detail, coastal) {
+    if (!sheet.complete || !sheet.naturalWidth) return;
     const nearSpeed=coastal ? .038 : .060;
     // Two distant veils, then three thinner near-ground streams. The front
     // streams pass across the skid line rather than covering the entire body.
@@ -70,11 +44,11 @@ window.createAegisAtmosphere = function ({canvas, stage}) {
       const tall=height*(near ? (coastal?.105:.15) : .095);
       const gust=.68+.32*Math.sin(time*(coastal?.23:.37)+i*2.3);
       ctx.globalAlpha=strength*(near?(coastal?.19:.27):(coastal?.12:.18))*gust*(near?terrainVisible:1)*(1-detail*(near?.48:.72));
-      ctx.drawImage(images[i%2],x,y-tall*.56,span,tall);
+      ctx.drawImage(sheet,0,(row+i%2)*112,512,112,x,y-tall*.56,span,tall);
       // A second low-density sheet prevents an obvious empty interval between gusts.
       ctx.globalAlpha*=.55;
       const other=fract(phase+.5)*(width+span)-span;
-      ctx.drawImage(images[(i+1)%2],other,y-tall*.44,span,tall*.85);
+      ctx.drawImage(sheet,0,(row+(i+1)%2)*112,512,112,other,y-tall*.44,span,tall*.85);
     }
     ctx.globalAlpha=1;
   }
@@ -154,11 +128,11 @@ window.createAegisAtmosphere = function ({canvas, stage}) {
     const terrainVisible=1-smooth(.99,1.14,ground);
     ctx.globalCompositeOperation='source-over';
     if(sea<.999) {
-      ribbons(dust,seconds,field*(1-sea),ground,terrainVisible,macro,false);
+      ribbons(0,seconds,field*(1-sea),ground,terrainVisible,macro,false);
       if(!reducedMotion)blownGrit(seconds,field*(1-sea),ground,terrainVisible,macro);
     }
     if(sea>.001) {
-      ribbons(spray,seconds,field*sea*.83,ground,terrainVisible,macro,true);
+      ribbons(2,seconds,field*sea*.83,ground,terrainVisible,macro,true);
       if(!reducedMotion) {
         fallingRain(seconds,field*sea,macro);
         splashes(seconds,field*sea,ground,terrainVisible,macro);

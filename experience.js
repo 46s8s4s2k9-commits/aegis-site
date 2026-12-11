@@ -62,8 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return a[to] + (Math.max(a[from], Math.min(b[from],value))-a[from]) / (b[from]-a[from]) * (b[to]-a[to]);
   }
   const travel = p => mapTravel(Math.min(END,Math.max(0,p)),0,1);
-  const untravel = y => mapTravel(Math.min(travelPoints.at(-1)[1],Math.max(0,y)),1,0);
-  const focusPoints = [.66,.79,.91,1].map(travel);
+  const untravel = y => mapTravel(Math.min(travelPoints[travelPoints.length - 1][1],Math.max(0,y)),1,0);
   const scrollAt = p => travel(p) / travel(END) * scrollDistance;
   const progressAt = y => sequence(untravel(y / scrollDistance * travel(END)));
   const sequence = value => Math.min(END, Math.max(0, value));
@@ -79,12 +78,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let progress = 0;
   let lastFrameTime = 0;
   let scrollDistance = 1;
-  // Respect the input distance, then damp it on the animation clock. A short
-  // queue and a speed ceiling prevent a hard flick from skipping the model.
-  const WHEEL_RATE = 1.8;
-  const WHEEL_LEAD = .80;
-  let wheelPosition = 0, wheelTarget = null, wheelScroll = null;
-  let wheelRest = null, wheelVelocity = 0;
   let lastRenderTime = -Infinity;
   let lastRenderProgress = -1;
   let detailIndex = -1;
@@ -99,7 +92,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const viewData=JSON.parse(el('deploymentViews').textContent);
   let landscapeSize = '';
   const weatherCanvas = el('weatherCanvas');
-  const atmosphere = window.createAegisAtmosphere?.({canvas:weatherCanvas,stage});
+  let atmosphere = null;
+  let loadingModel = null;
+  let contextLost = false;
+  let modelFailed = false, tour = null, tourFailed = false;
+  let focusModel = false;
+  const inspectButton = el('inspectModel');
   let weatherTime=0;
   const inspection = window.createAegisInspection({canvas,stage,getRenderer:()=>renderer,getLanguage:()=>lang,
     reducedMotion:()=>motion.matches,invalidate:()=>{lastRenderProgress=-1;queue();}});
@@ -133,14 +131,15 @@ document.addEventListener('DOMContentLoaded', () => {
       el('detailDescription').textContent = words[lang].details[index][1];
       copyArrival?.cancel();
       if (!motion.matches && progress >= .72 && progress < 1.03) {
-        copyArrival = el('detailCopy').animate([{transform:'translateY(12px)'},{transform:'translateY(0)'}],
+        copyArrival = el('detailCopy').animate?.([{transform:'translateY(12px)'},{transform:'translateY(0)'}],
           {duration:420,easing:'cubic-bezier(.2,.7,.2,1)'});
       }
     }
   }
   function updateAnnotations() {
     if (progress > 1.025) { annotations.forEach(label=>label.style.opacity='0'); return; }
-    const positions = renderer.projectAnchors?.();
+    if (progress < .60) { annotations.forEach(label => label.style.opacity = '0'); return; }
+    const positions = (renderer || tour)?.projectAnchors?.();
     const explore = smooth(.96,.995,progress);
     const reveal = [
       Math.max(smooth(.60,.68,progress)*(1-smooth(.72,.76,progress)),explore),
@@ -162,6 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Rotating the system can project labels onto one another. Keep the clearest
     // label in each space instead of covering the model with overlapping text.
     const occupied = [];
+    if (!annotations.some(label => Number(label.style.opacity) >= .05)) return;
     const copy = el('detailCopy').getBoundingClientRect();
     for (const label of annotations) {
       if (Number(label.style.opacity) < .05) continue;
@@ -185,6 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
     atmosphere?.resize();
   }
   function paintWeather(coast,weight,state=null) {
+    if (!weight || !renderer || fallbackActive || motion.matches) return;
+    if (!atmosphere) atmosphere = window.createAegisAtmosphere?.({canvas:weatherCanvas,stage});
     atmosphere?.draw({coast,weight,time:weatherTime,detail:state?.detail?.weight||0,
       contacts:state?.contacts,bounds:state?.bounds,reducedMotion:motion.matches});
   }
@@ -217,6 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function updateDeployment() {
     const visible=progress>1.30;
+    if ((!tour || renderer) && progress > 1.08) loadLandscape('desert');
+    if ((!tour || renderer) && progress > 3.05) loadLandscape('coast');
     const field=smooth(1.30,1.48,progress),coast=smooth(3.36,3.54,progress);
     el('deploymentEnvironments').hidden=!visible;
     el('deploymentCopy').hidden=!visible;
@@ -229,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
       deploymentInspection.update(null,false);return;
     }
     const name=progress<3.44?'pro':'pro-max';
-    const state=fallbackActive?staticState():renderer?.projectDeployment?.();
+    const state=fallbackActive?staticState():(renderer || tour)?.projectDeployment?.();
     const usable=Boolean(state&&state.variant===name&&progress<=5.40);
     const weight=state?.detail?.weight||0;
     stage.style.setProperty('--macro',weight.toFixed(4));
@@ -237,7 +241,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setOptics(state?.optics);
     const titleTransition=1-smooth(3.36,3.44,progress)*(1-smooth(3.44,3.54,progress));
     el('deploymentCopy').style.opacity=(smooth(1.39,1.53,progress)*titleTransition).toFixed(4);
-    el('deploymentTitle').textContent=name==='pro'?'AEGIS Pro':'AEGIS Pro Max';
+    const title = name==='pro'?'AEGIS Pro':'AEGIS Pro Max';
+    if (el('deploymentTitle').textContent !== title) el('deploymentTitle').textContent = title;
     // Introduce the use case after the product arrives; keep it readable through close-ups.
     const local=progress-(name==='pro'?0:2.02);
     const reveal=fallbackActive||motion.matches?1:smooth(1.53,1.66,local);
@@ -325,56 +330,16 @@ document.addEventListener('DOMContentLoaded', () => {
     el('play').setAttribute('aria-pressed', String(playing));
   }
   function stopPlayback() {
-    cancelWheel();
     if (!playing) return;
     playing = false;
     playbackLabel();
-  }
-  function cancelWheel(clearRest = true) {
-    wheelTarget = null;
-    wheelScroll = null;
-    wheelVelocity = 0;
-    if (clearRest) wheelRest = null;
-  }
-  function pacedWheel(event) {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || !event.cancelable || !event.deltaY ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    if (!enabled || motion.matches || document.hidden ||
-        document.documentElement.classList.contains('chapter-transition') ||
-        document.querySelector('dialog[open],.site-header.menu-open') ||
-        event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[data-native-scroll]')) return;
-    if (window.scrollY > scrollDistance + 2) return;
-    const direction = Math.sign(event.deltaY);
-    // Hand the very next wheel event to the chapter controller at the final frame.
-    if ((direction > 0 && window.scrollY >= scrollDistance - 2) ||
-        (direction < 0 && window.scrollY <= 0)) { cancelWheel(); return; }
-    event.preventDefault();
-    playing = false;
-    playbackLabel();
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
-    if (wheelTarget === null) {
-      wheelPosition = window.scrollY / scrollDistance * travel(END);
-      wheelTarget = wheelPosition;
-      wheelRest = null;
-      lastFrameTime = performance.now();
-    }
-    // Reverse immediately; high-speed input cannot accumulate a long playback queue.
-    if (Math.sign(wheelVelocity || wheelTarget-wheelPosition) !== direction) {
-      wheelTarget = wheelPosition;
-      wheelVelocity = 0;
-    }
-    const step = Math.min(.65, 1.25 * Math.abs(delta) / Math.max(1, stage.clientHeight));
-    const distance = Math.min(WHEEL_LEAD, Math.abs(wheelTarget-wheelPosition)+step);
-    wheelTarget = Math.max(0,Math.min(travel(END),wheelPosition+direction*distance));
-    queue();
   }
   function queue() {
     if (!pendingFrame && enabled && !document.hidden) pendingFrame = requestAnimationFrame(paint);
   }
   function measure() {
-    el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}svh`:'auto';
+    el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
     const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
-    if (nextDistance !== scrollDistance) cancelWheel();
     scrollDistance = nextDistance;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
@@ -397,9 +362,13 @@ document.addEventListener('DOMContentLoaded', () => {
     el('staticVariants').hidden=enabled&&!motion.matches;
     el('hint').hidden = true;
     el('play').hidden = !enabled || motion.matches;
-    canvas.hidden = !enabled;
-    poster.hidden = enabled;
+    canvas.hidden = !enabled || !renderer;
+    poster.hidden = enabled && Boolean(renderer);
     fallbackActive = !enabled;
+    if (!enabled) {
+      disposeTour();
+      inspectButton.hidden = true;
+    }
     setRotationEnabled(false);
     if (!enabled) inspection.setAvailable(false);
     if (!enabled) {
@@ -429,36 +398,14 @@ document.addEventListener('DOMContentLoaded', () => {
       playbackScroll = window.scrollY;
       target = progress;
       if (progress === END) stopPlayback();
-    } else if (wheelTarget !== null) {
-      const remaining = wheelTarget - wheelPosition;
-      const focusDistance = Math.min(...focusPoints.map(point=>Math.abs(point-wheelPosition)));
-      // Slow gently through the readable detail views, never lock the gesture.
-      const speedLimit = WHEEL_RATE*(.70+.30*smooth(0,.16,focusDistance));
-      const desiredVelocity = Math.sign(remaining)*Math.min(speedLimit,Math.abs(remaining)/.10);
-      wheelVelocity += (desiredVelocity-wheelVelocity)*(1-Math.exp(-elapsed/45));
-      const advance = Math.min(Math.abs(remaining),Math.abs(wheelVelocity)*elapsed/1000);
-      wheelPosition += Math.sign(remaining)*advance;
-      if (Math.abs(remaining)<.00015) wheelPosition=wheelTarget;
-      progress = sequence(untravel(wheelPosition));
-      target = progress;
-      window.scrollTo({top: scrollAt(progress), behavior: 'instant'});
-      wheelScroll = window.scrollY;
-      if (Math.abs(wheelTarget - wheelPosition) < .000001) {
-        wheelRest={position:wheelPosition,scroll:window.scrollY};
-        cancelWheel(false);
-      }
-    } else if (wheelRest) {
-      // Keep the exact authored frame while the integer scrollbar is at rest.
-      progress=sequence(untravel(wheelRest.position));
-      target=progress;
     } else {
       target = motion.matches ? staticProgress() : progressAt(window.scrollY);
       // Smooth coarse mouse-wheel steps while keeping the same camera path on reversal.
       progress += (target - progress) * (1 - Math.exp(-elapsed / 110));
       if (Math.abs(target - progress) < .00001 || motion.matches) progress = target;
     }
-    setRotationEnabled(enabled && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
-    inspection.setAvailable(enabled && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
+    setRotationEnabled(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
+    inspection.setAvailable(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
     if (progress <= .92 || progress >= 1.10) clearOrbit();
     const response = motion.matches ? 1 : 1 - Math.exp(-elapsed / 65);
     for (const axis of ['yaw', 'pitch']) {
@@ -467,9 +414,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const orbitMoving = orbit.yaw !== desiredOrbit.yaw || orbit.pitch !== desiredOrbit.pitch;
     const animateSystems = progress > .58 && progress <= 5.40 && !motion.matches;
-    updateStory();
+    const viewChanged = progress !== lastRenderProgress || orbitMoving;
+    if (viewChanged) updateStory();
+    if (!renderer) {
+      if (progress > 0 || playing) startTour();
+      const ready = tour?.draw(travel(progress) / travel(END));
+      const interactive = !playing && progress >= .96 && progress <= 1.03;
+      inspectButton.hidden = !interactive;
+      inspectButton.setAttribute('aria-busy', String(Boolean(loadingModel)));
+      inspectButton.textContent = loadingModel ? 'Loading 3D…' : 'Inspect in 3D';
+      poster.hidden = Boolean(ready);
+      if (viewChanged) {
+        updateDeployment();
+        updateAnnotations();
+      }
+      // The poster and captions follow native scroll even while the 3D files arrive.
+      const preview = progress < .36 ? 'assets/enclosure-poster.webp' : 'assets/interior-poster.webp';
+      if (!ready && poster.getAttribute('src') !== preview) poster.src = preview;
+      lastRenderProgress = progress;
+      if (playing || Math.abs(target - progress) >= .00001) queue();
+      return;
+    }
     const hoverMoving = renderer.isHoverAnimating?.();
-    if (progress !== lastRenderProgress || orbitMoving || hoverMoving || animateSystems || time - lastRenderTime > 42) {
+    if (viewChanged || hoverMoving || (animateSystems && time - lastRenderTime >= 1000 / 30 - 1)) {
       try {
         if (renderer.draw(progress, motion.matches ? 0 : time / 1000, orbit) === false) {
           showScene(false);
@@ -481,20 +448,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       lastRenderTime = time;
       lastRenderProgress = progress;
-      updateAnnotations();
-      updateDeployment();
-      inspection.update();
+      if (viewChanged || hoverMoving) {
+        updateAnnotations();
+        updateDeployment();
+        inspection.update();
+      } else if (progress > 1.30) {
+        paintWeather(smooth(3.36,3.54,progress), smooth(1.30,1.48,progress), renderer.projectDeployment?.());
+      }
     }
     playbackLabel();
-    if (playing || wheelTarget !== null || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
+    if (playing || Math.abs(target - progress) >= .00001 || animateSystems || orbitMoving || renderer.isHoverAnimating?.()) queue();
   }
   function reset() {
     inspection.clear();
     deploymentInspection.clear();
     stopPlayback();
     if(fallbackActive||motion.matches){
-      selectStaticVariant('pro');
-      window.scrollTo({top: 0, behavior: 'instant'});
+      selectStaticVariant('pro','wide');
+      window.scrollTo({top: 0, behavior: 'auto'});
       return;
     }
     window.scrollTo(0, 0);
@@ -519,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
-    cancelWheel();
+    loadModel();
     playbackFrom = progress;
     playbackStart = performance.now();
     playbackScroll = window.scrollY;
@@ -573,18 +544,22 @@ document.addEventListener('DOMContentLoaded', () => {
     lastRenderProgress = -1;
     queue();
   });
-  canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); showScene(false); });
-  canvas.addEventListener('webglcontextrestored', () => { if (renderer) showScene(true); });
-  window.addEventListener('wheel', pacedWheel, { passive: false, capture: true });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    contextLost = true;
+    showScene(false);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    showScene(Boolean(renderer) && !motion.matches);
+  });
+  window.addEventListener('wheel', stopPlayback, {passive:true});
   window.addEventListener('touchmove', stopPlayback, { passive: true });
   document.addEventListener('keydown', (event) => {
     if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End','Escape'].includes(event.key) ||
         (event.key === ' ' && event.target === document.body)) stopPlayback();
   });
   window.addEventListener('scroll', () => {
-    // A scrollbar drag or explicit navigation takes priority over queued wheel input.
-    if (wheelTarget !== null && wheelScroll !== null && Math.abs(window.scrollY - wheelScroll) > 2) cancelWheel();
-    if (wheelRest && Math.abs(window.scrollY-wheelRest.scroll)>2) cancelWheel();
     queue();
   }, { passive: true });
   document.addEventListener('visibilitychange', () => {
@@ -593,7 +568,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   motion.addEventListener('change', () => {
     stopPlayback();
-    showScene(Boolean(renderer));
+    showScene(!motion.matches && !contextLost && !modelFailed);
   });
   function restoreExteriorLink() {
     if (!['#assembly','#flow','#sensing','#environment'].includes(location.hash)) return;
@@ -604,26 +579,93 @@ document.addEventListener('DOMContentLoaded', () => {
   restoreExteriorLink();
   window.aegisExperience={seek(p){
     stopPlayback();inspection.clear();deploymentInspection.clear();
-    if(!enabled||motion.matches){selectStaticVariant(p>3.44?'pro-max':'pro',p===2.085||p===4.105?'sensor':p===2.705||p===4.725?'fan':'wide');window.scrollTo({top:0,behavior:'instant'});return;}
-    progress=sequence(p);lastRenderProgress=-1;clearOrbit();window.scrollTo({top:scrollAt(progress),behavior:'instant'});queue();
+    if(!enabled||motion.matches){selectStaticVariant(p>3.44?'pro-max':'pro',p===2.085||p===4.105?'sensor':p===2.705||p===4.725?'fan':'wide');window.scrollTo({top:0,behavior:'auto'});return;}
+    progress=sequence(p);lastRenderProgress=-1;clearOrbit();window.scrollTo({top:scrollAt(progress),behavior:'auto'});queue();
   },stop:stopPlayback, explore:exploreSystem};
   function exploreSystem() {
     window.aegisChapters?.stop();
     window.aegisExperience.seek(1);
+    if (enabled && !motion.matches) {
+      focusModel = true;
+      if (!renderer) loadModel();
+    }
     if (!enabled || motion.matches) {
-      stage.scrollIntoView({behavior: 'instant', block: 'start'});
+      stage.scrollIntoView({behavior: 'auto', block: 'start'});
       el('staticViewChoice').focus({preventScroll: true});
     } else {
-      canvas.tabIndex = 0;
-      canvas.focus({preventScroll: true});
+      if (renderer) canvas.focus({preventScroll:true});
+      else {
+        inspectButton.hidden = false;
+        inspectButton.focus({preventScroll:true});
+      }
     }
   }
   el('exploreSystem').addEventListener('click', exploreSystem);
+  inspectButton.addEventListener('click', exploreSystem);
   language();
-  // Give the renderer real dimensions before its initial camera fit.
-  canvas.hidden = false;
-  try { renderer = window.createAegisEnclosure?.(canvas) ?? null; } catch {}
-  showScene(Boolean(renderer));
-  progress = motion.matches || !enabled ? staticProgress() : progressAt(window.scrollY);
-  new ResizeObserver(measure).observe(el('product'));
+  function loadLandscape(name) {
+    for (const suffix of ['Landscape','Ground']) {
+      const img = el(name + suffix);
+      if (!img.hasAttribute('src')) img.src = img.dataset.src;
+    }
+  }
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  function disposeTour() {
+    tour?.dispose();
+    tour = null;
+  }
+  function startTour() {
+    if (tour || renderer || tourFailed || motion.matches || !enabled) return;
+    tour = window.createAegisTour(stage, () => { lastRenderProgress = -1; queue(); }, () => {
+      tourFailed = true;
+      disposeTour();
+      loadModel();
+    });
+  }
+  function loadModel() {
+    if (loadingModel || renderer || modelFailed || motion.matches || contextLost) return;
+    loadingModel = Promise.all([
+      loadScript('interior.js?v=perf-1'),
+      loadScript('outdoor-world.js?v=perf-1'),
+      loadScript('enclosure.js?v=perf-1')
+    ]).then(async () => {
+      if (motion.matches || contextLost) return;
+      canvas.hidden = false;
+      canvas.style.visibility = 'hidden';
+      renderer = await window.createAegisEnclosure(canvas);
+      if (!renderer) throw new Error('WebGL unavailable');
+      if (!motion.matches && !contextLost) {
+        disposeTour();
+        canvas.hidden = false;
+        poster.hidden = true;
+        if (focusModel && progress >= .985 && progress <= 1.025 && document.activeElement === inspectButton) {
+          canvas.tabIndex = 0;
+          canvas.focus({preventScroll:true});
+        }
+        inspectButton.hidden = true;
+        lastRenderProgress = -1;
+        queue();
+      }
+    }).catch(() => {
+      modelFailed = true;
+      showScene(false);
+      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    }).finally(() => {
+      canvas.style.removeProperty('visibility');
+      focusModel = false;
+      loadingModel = null;
+    });
+  }
+  showScene(!motion.matches);
+  progress = enabled ? progressAt(window.scrollY) : staticProgress();
+  if ('ResizeObserver' in window) new ResizeObserver(measure).observe(el('product'));
+  window.addEventListener('resize', measure, {passive:true});
 });

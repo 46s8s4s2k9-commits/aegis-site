@@ -9,28 +9,26 @@
   <meta property="og:title" content="AEGIS — Energy, composed">
   <meta property="og:description" content="Meet AEGIS Pro and Pro Max. Explore the thermal system, the details and the people behind it.">
   <meta property="og:type" content="website">
-  <link rel="icon" href="assets/mark.svg?v=brand-1" type="image/svg+xml">
+  <link rel="icon" href="assets/mark.svg?v=perf-1" type="image/svg+xml">
   <link rel="preload" href="assets/enclosure-poster.webp" as="image">
   <link rel="preload" href="assets/spectral-bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=spectral-barlow-1">
+  <link rel="stylesheet" href="style.css?v=perf-1">
   <link rel="stylesheet" href="site.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="adrc.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="pages.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="story-depth.css?v=chapters-2">
   <link rel="stylesheet" href="deployment-inspection.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="chapters.css?v=controller-1">
-  <script defer src="site.js?v=nav-1"></script>
-  <script defer src="chapters.js?v=gesture-3"></script>
+  <script defer src="site.js?v=perf-1"></script>
+  <script defer src="chapters.js?v=perf-1"></script>
   <script defer src="adrc.js?v=bench-1"></script>
   <script defer src="inspection.js?v=clarity-3"></script>
-  <script defer src="story-depth.js?v=chapters-2"></script>
-  <script defer src="deployment-inspection.js?v=product-intent-1"></script>
-  <script defer src="environment-atmosphere.js?v=immersive-1"></script>
-  <script defer src="outdoor-world.js?v=clarity-3"></script>
-  <script defer src="experience.js?v=paced-2"></script>
-  <script defer src="interior.js?v=thermal-focus-1"></script>
-  <script defer src="enclosure.js?v=thermal-focus-2"></script>
-<link rel="stylesheet" href="/aegis-site/brand.css?v=brand-1">
+  <script defer src="story-depth.js?v=perf-1"></script>
+  <script defer src="deployment-inspection.js?v=perf-1"></script>
+  <script defer src="environment-atmosphere.js?v=perf-1"></script>
+  <script defer src="tour.js?v=perf-1"></script>
+  <script defer src="experience.js?v=perf-1"></script>
+<link rel="stylesheet" href="/aegis-site/brand.css?v=perf-1">
 <link rel="stylesheet" href="environment.css?v=clarity-3">
 <link rel="stylesheet" href="/aegis-site/evidence.css?v=spectral-barlow-1">
 </head>
@@ -59,12 +57,12 @@
   <section class="journey" id="journey" aria-label="Interactive product experience">
     <div class="stage" id="stage">
       <div class="deployment-environments" id="deploymentEnvironments" aria-hidden="true" hidden>
-        <div class="landscape-far" id="landscapeFar"><img id="desertLandscape" src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastLandscape" src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
-        <div class="landscape-ground" id="landscapeGround"><img id="desertGround" src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastGround" src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
+        <div class="landscape-far" id="landscapeFar"><img id="desertLandscape" data-src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastLandscape" data-src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
+        <div class="landscape-ground" id="landscapeGround"><img id="desertGround" data-src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastGround" data-src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
         <div class="landscape-scrim"></div>
       </div>
       <div class="product" id="product">
-        <img class="poster" id="poster" src="assets/enclosure-poster.webp" alt="AEGIS storage enclosure with four service doors and a slim cyan status light.">
+        <img class="poster" id="poster" fetchpriority="high" src="assets/enclosure-poster.webp" alt="AEGIS storage enclosure with four service doors and a slim cyan status light.">
         <canvas id="enclosure" role="img" aria-label="AEGIS enclosure. Scroll to reveal its thermal system; drag to rotate after the sequence ends." hidden></canvas>
         <div class="annotation" id="airLabel" aria-hidden="true"><i></i><span>Internal air circulation</span></div>
         <div class="annotation" id="liquidLabel" aria-hidden="true"><i></i><span>Coolant circuit</span></div>
@@ -103,6 +101,7 @@
         <p id="componentDescription"></p>
       </aside>
       <footer class="foot">
+        <button id="inspectModel" class="inspect-model" type="button" hidden>Inspect in 3D</button>
         <span class="hint" id="hint" hidden><i aria-hidden="true"></i><span id="hintText"></span></span>
         <select class="component-select" id="componentSelect" aria-label="Choose a component to inspect" aria-controls="componentInfo" hidden></select>
       </footer>

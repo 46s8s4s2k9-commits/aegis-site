@@ -158,7 +158,7 @@
     const source = section.querySelector('.scene-image');
     const title = section.querySelector('.story-cover-copy h2');
     const copy = section.querySelector('.story-cover-copy');
-    if (!source || !title) return;
+    if (!source || !title || !('IntersectionObserver' in window) || !('ResizeObserver' in window)) return;
     section.setAttribute('data-depth-layered', '');
     let renderer = null, canvas = null, failed = false, visible = false, near = false;
     let frame = 0, lastTime = 0, measureNeeded = true, sizeNeeded = true, typeLayoutNeeded = true;
@@ -173,7 +173,7 @@
       if (!frame && visible && !document.hidden) frame = requestAnimationFrame(render);
     }
     function initialize() {
-      if (renderer || failed || !near || reduced.matches || !source.complete || !source.naturalWidth) return;
+      if (renderer || failed || !near || !finePointer.matches || reduced.matches || !source.complete || !source.naturalWidth) return;
       canvas = document.createElement('canvas'); canvas.className = 'story-depth-canvas'; canvas.setAttribute('aria-hidden', 'true');
       renderer = createRenderer(canvas, source);
       if (!renderer) { failed = true; return; }

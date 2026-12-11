@@ -885,7 +885,7 @@ window.createAegisInterior = function createAegisInterior(THREE, RoundedBoxGeome
       return object;
     }
     function box(name, w,h,d, x,y,z, material, radius=.014, parent=group) {
-      const shape = cached('box'+[w,h,d,radius], () => RoundedBoxGeometry ? new RoundedBoxGeometry(w,h,d,2,Math.min(radius,w*.45,h*.45,d*.45)) : new THREE.BoxGeometry(w,h,d));
+      const shape = cached('box'+[w,h,d,radius], () => RoundedBoxGeometry ? new RoundedBoxGeometry(w,h,d,1,Math.min(radius,w*.45,h*.45,d*.45)) : new THREE.BoxGeometry(w,h,d));
       const object = mesh(shape,material,x,y,z,parent);
       object.name = name;
       return object;
@@ -1434,7 +1434,7 @@ window.createAegisComparison = function createAegisComparison(THREE, RoundedBoxG
   function block(parent,name,w,h,d,x,y,z,material,corner=.006) {
     const shape=cached(['block',w,h,d,corner].join('/'),()=>
       RoundedBoxGeometry && corner>0 ?
-        new RoundedBoxGeometry(w,h,d,corner>=.014?3:2,Math.min(w*.40,h*.40,d*.40,corner)) : new THREE.BoxGeometry(w,h,d));
+        new RoundedBoxGeometry(w,h,d,corner>=.014?2:1,Math.min(w*.40,h*.40,d*.40,corner)) : new THREE.BoxGeometry(w,h,d));
     return part(parent,name,shape,material,x,y,z);
   }
   function disc(parent,name,r,depth,x,y,z,material,sides=32) {
@@ -1871,8 +1871,15 @@ window.createAegisComparison = function createAegisComparison(THREE, RoundedBoxG
 
   const suppress=['blower','supply-duct','return-duct','sensor-supply','sensor-rack','sensor-return',
     'Internal recirculating air handler','Airflow tab circulation assembly','Illustrative local temperature field'];
+  let concealed = null, childCount = -1;
   function hiddenRoots(interior){
-    return suppress.map(name=>interior.root.getObjectByName(name)).filter(Boolean);
+    // The sectional air handler is mounted lazily. Refresh the list when it appears.
+    const current = interior.root.children.length;
+    if (current !== childCount) {
+      concealed = suppress.map(name=>interior.root.getObjectByName(name)).filter(Boolean);
+      childCount = current;
+    }
+    return concealed;
   }
   let disposed=false;
   function update({time=0,detail=0}={}){

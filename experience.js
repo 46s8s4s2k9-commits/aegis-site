@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let playbackScroll = 0;
   let progress = 0;
   let lastFrameTime = 0;
-  let scrollDistance = 1;
+  let scrollDistance = 1, layoutWidth = 0, lastScrollFraction = 0;
   let lastRenderTime = -Infinity;
   let lastRenderProgress = -1;
   let detailIndex = -1;
@@ -340,11 +340,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function measure() {
     el('journey').style.height=enabled&&!motion.matches?`${(1+travel(END))*100}${CSS.supports('height','100svh') ? 'svh' : 'vh'}`:'auto';
     const nextDistance = Math.max(1, el('journey').offsetHeight - stage.offsetHeight);
-    const y = window.scrollY;
-    if (enabled && scrollDistance > 1 && nextDistance !== scrollDistance && y > 0 && y <= scrollDistance) {
+    const width = stage.clientWidth;
+    if (enabled && layoutWidth && width !== layoutWidth && lastScrollFraction > 0 && lastScrollFraction <= 1) {
       // Keep the current camera position when rotation changes the length of the sticky rail.
-      window.scrollTo(0, y / scrollDistance * nextDistance);
+      window.scrollTo(0, lastScrollFraction * nextDistance);
     }
+    layoutWidth = width;
     scrollDistance = nextDistance;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
@@ -389,6 +390,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function paint(time) {
     pendingFrame = 0;
     if (!enabled) return;
+    // WebKit may clamp scrollY before dispatching the rotation resize.
+    if (stage.clientWidth === layoutWidth) lastScrollFraction = window.scrollY / scrollDistance;
     // A scrollbar drag or an assistive scroll takes priority over autoplay.
     if (playing && Math.abs(window.scrollY - playbackScroll) > 1) stopPlayback();
     if(!playing && el('journey').getBoundingClientRect().bottom<=0){progress=END;lastRenderProgress=-1;lastFrameTime=0;return;}

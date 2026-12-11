@@ -66,3 +66,22 @@ html[lang=zh-Hans]{--font-display:'AEGIS Chinese','Spectral','Songti SC',serif}
 
 /* Give the product category a clear presence above the opening headline. */
 .story #kicker{font-size:clamp(1.125rem,1.5vw,1.375rem);font-weight:500;line-height:1.4;letter-spacing:.025em;margin-bottom:clamp(18px,2.2vw,28px)}
+
+.site-header .back-to-top {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid #708296;
+  border-radius: 4px; background: #fff; color: #233c5e;
+  font: 500 .9rem/1.25 var(--font-body); white-space: nowrap;
+}
+.site-header .back-to-top[hidden] { display: none; }
+.site-header .back-to-top:hover { background: #e6edf3; color: #233c5e; }
+.site-header .back-to-top:focus-visible { outline: 3px solid #287ada; outline-offset: 2px; }
+.back-to-top-arrow { font: 1.25rem/1 Arial, sans-serif; }
+@media (max-width: 1023px) {
+  .site-header .back-to-top { padding: 0; }
+  .back-to-top-label { display: none; }
+}
+@media (max-width: 380px) {
+  .site-header .tools { gap: 4px; }
+  .site-header { padding-inline: 12px !important; }
+}

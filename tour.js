@@ -61,13 +61,13 @@ window.createAegisTour = function (stage, onFrame, onError) {
     source();
     if (track) {
       const relativeAspect = (stage.clientWidth / stage.clientHeight) / (track.w / track.h);
-      cover = relativeAspect > .82 && relativeAspect < 1.22;
+      cover = stage.classList.contains('deployed') || (relativeAspect > .82 && relativeAspect < 1.22);
       video.style.objectFit = cover ? 'cover' : 'contain';
     }
     seek();
     return !video.hidden;
   }
-  // Match object-fit:contain, including letterboxing after a resize or rotation.
+  // Use the same centered crop as the film when projecting labels and hotspots.
   function map(point) {
     if (!point || !track) return null;
     const w = stage.clientWidth, h = stage.clientHeight;

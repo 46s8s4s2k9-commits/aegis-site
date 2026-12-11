@@ -54,7 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (value) => Math.min(1, Math.max(0, value));
   const END = 5.40;
-  // Give Air / Heat more scroll distance without interrupting continuous input.
+  // Rest at the opening, the four cutaway views, and the two deployment sequences.
+  const sectionStops = [0, .49, .66, .79, .91, 1, 1.78, 2.085, 2.38, 2.705, 3.80, 4.105, 4.40, 4.725, END];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
   function mapTravel(value, from, to) {
     const index = Math.max(1, travelPoints.findIndex(point => point[from] >= value));
@@ -515,10 +516,12 @@ document.addEventListener('DOMContentLoaded', () => {
     reset();
   });
   el('play').addEventListener('click', () => {
+    window.aegisChapters?.stop();
     if (playing) {
       // Align native scroll with the paused view before returning control to scrolling.
       window.scrollTo(0, scrollAt(progress));
       stopPlayback();
+      window.aegisChapters?.holdPosition();
       return;
     }
     if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
@@ -610,11 +613,31 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('hashchange', restoreExteriorLink);
   restoreExteriorLink();
-  window.aegisExperience={seek(p){
-    stopPlayback();inspection.clear();deploymentInspection.clear();
-    if(!enabled||motion.matches){selectStaticVariant(p>3.44?'pro-max':'pro',p===2.085||p===4.105?'sensor':p===2.705||p===4.725?'fan':'wide');window.scrollTo({top:0,behavior:'auto'});return;}
-    progress=sequence(p);lastRenderProgress=-1;clearOrbit();window.scrollTo({top:scrollAt(progress),behavior:'auto'});queue();
-  },stop:stopPlayback, explore:exploreSystem, reset};
+  window.aegisExperience = {
+    get playing() { return playing; },
+    scrollStops() { return enabled && !motion.matches ? sectionStops.map(scrollAt) : []; },
+    seek(p) {
+      stopPlayback();
+      inspection.clear();
+      deploymentInspection.clear();
+      if (!enabled || motion.matches) {
+        const variant = p > 3.44 ? 'pro-max' : 'pro';
+        const view = p === 2.085 || p === 4.105 ? 'sensor' : p === 2.705 || p === 4.725 ? 'fan' : 'wide';
+        selectStaticVariant(variant, view);
+        window.scrollTo({top: 0, behavior: 'auto'});
+        return;
+      }
+      progress = sequence(p);
+      lastRenderProgress = -1;
+      clearOrbit();
+      window.scrollTo({top: scrollAt(progress), behavior: 'auto'});
+      window.aegisChapters?.holdPosition();
+      queue();
+    },
+    stop: stopPlayback,
+    explore: exploreSystem,
+    reset,
+  };
   function exploreSystem() {
     window.aegisChapters?.stop();
     window.aegisExperience.seek(1);

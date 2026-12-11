@@ -94,7 +94,17 @@ document.addEventListener('DOMContentLoaded', () => {
   let loadingModel = null;
   let contextLost = false;
   let modelFailed = false, tour = null, tourFailed = false;
-  let focusModel = false;
+  let focusModel = false, modelScripts = null;
+  function leaveInspection() {
+    focusModel = false;
+    if (!renderer || tourFailed) return;
+    inspection.setAvailable(false);
+    setRotationEnabled(false);
+    renderer.dispose();
+    renderer = null;
+    canvas.hidden = true;
+    lastRenderProgress = -1;
+  }
   const inspectButton = el('inspectModel');
   let weatherTime=0;
   const inspection = window.createAegisInspection({canvas,stage,getRenderer:()=>renderer,getLanguage:()=>lang,
@@ -394,7 +404,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (stage.clientWidth === layoutWidth) lastScrollFraction = window.scrollY / scrollDistance;
     // A scrollbar drag or an assistive scroll takes priority over autoplay.
     if (playing && Math.abs(window.scrollY - playbackScroll) > 1) stopPlayback();
-    if(!playing && el('journey').getBoundingClientRect().bottom<=0){progress=END;lastRenderProgress=-1;lastFrameTime=0;return;}
+    if (!playing && el('journey').getBoundingClientRect().bottom <= 0) {
+      leaveInspection();
+      progress = END;
+      lastRenderProgress = -1;
+      lastFrameTime = 0;
+      return;
+    }
     const elapsed = lastFrameTime ? Math.max(0, Math.min(time - lastFrameTime, 80)) : 16;
     lastFrameTime = time;
     weatherTime = time/1000;
@@ -411,6 +427,7 @@ document.addEventListener('DOMContentLoaded', () => {
       progress += (target - progress) * (1 - Math.exp(-elapsed / 110));
       if (Math.abs(target - progress) < .00001 || motion.matches) progress = target;
     }
+    if (!tourFailed && (playing || target < .96 || target > 1.03)) leaveInspection();
     setRotationEnabled(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
     inspection.setAvailable(Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025 && target >= .985 && target <= 1.025);
     if (progress <= .92 || progress >= 1.10) clearOrbit();
@@ -429,7 +446,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const interactive = !playing && progress >= .96 && progress <= 1.03;
       inspectButton.hidden = !interactive;
       inspectButton.setAttribute('aria-busy', String(Boolean(loadingModel)));
-      inspectButton.textContent = loadingModel ? 'Loading 3D…' : 'Inspect in 3D';
+      inspectButton.setAttribute('aria-disabled', String(modelFailed || contextLost));
+      inspectButton.textContent = modelFailed || contextLost ? '3D unavailable' : loadingModel ? 'Loading 3D…' : 'Inspect in 3D';
       poster.hidden = Boolean(ready);
       if (viewChanged) {
         updateDeployment();
@@ -500,7 +518,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
-    loadModel();
     playbackFrom = progress;
     playbackStart = performance.now();
     playbackScroll = window.scrollY;
@@ -557,11 +574,12 @@ document.addEventListener('DOMContentLoaded', () => {
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     contextLost = true;
-    showScene(false);
+    if (tourFailed) showScene(false);
+    else { leaveInspection(); queue(); }
   });
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false;
-    showScene(Boolean(renderer) && !motion.matches);
+    showScene(!motion.matches && (!tourFailed || Boolean(renderer)));
   });
   window.addEventListener('wheel', stopPlayback, {passive:true});
   window.addEventListener('touchmove', stopPlayback, { passive: true });
@@ -578,7 +596,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   motion.addEventListener('change', () => {
     stopPlayback();
-    showScene(!motion.matches && !contextLost && !modelFailed);
+    if (motion.matches) leaveInspection();
+    showScene(!motion.matches && (!tourFailed || (!contextLost && !modelFailed)));
   });
   function restoreExteriorLink() {
     if (!['#assembly','#flow','#sensing','#environment'].includes(location.hash)) return;
@@ -595,10 +614,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function exploreSystem() {
     window.aegisChapters?.stop();
     window.aegisExperience.seek(1);
-    if (enabled && !motion.matches) {
-      focusModel = true;
-      if (!renderer) loadModel();
-    }
     if (!enabled || motion.matches) {
       stage.scrollIntoView({behavior: 'auto', block: 'start'});
       el('staticViewChoice').focus({preventScroll: true});
@@ -611,7 +626,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   el('exploreSystem').addEventListener('click', exploreSystem);
-  inspectButton.addEventListener('click', exploreSystem);
+  inspectButton.addEventListener('click', () => {
+    if (modelFailed || contextLost || loadingModel) return;
+    window.aegisExperience.seek(1);
+    focusModel = true;
+    loadModel();
+  });
   language();
   function loadLandscape(name) {
     for (const suffix of ['Landscape','Ground']) {
@@ -637,46 +657,44 @@ document.addEventListener('DOMContentLoaded', () => {
     tour = window.createAegisTour(stage, () => { lastRenderProgress = -1; queue(); }, () => {
       tourFailed = true;
       disposeTour();
-      loadModel();
+      if (modelFailed || contextLost) showScene(false);
+      else loadModel();
     });
   }
   function loadModel() {
     if (loadingModel || renderer || modelFailed || motion.matches || contextLost) return;
-    loadingModel = Promise.all([
+    modelScripts ||= Promise.all([
       loadScript('interior.js?v=perf-1'),
       loadScript('outdoor-world.js?v=perf-1'),
       loadScript('enclosure.js?v=hd-tour-1')
-    ]).then(async () => {
-      if (motion.matches || contextLost) return;
+    ]);
+    const needed = () => enabled && !motion.matches && !contextLost && (tourFailed || focusModel);
+    loadingModel = modelScripts.then(async () => {
+      if (!needed()) return;
       canvas.hidden = false;
       canvas.style.visibility = 'hidden';
-      renderer = await window.createAegisEnclosure(canvas);
-      if (!renderer) throw new Error('WebGL unavailable');
-      if (!motion.matches && !contextLost) {
-        disposeTour();
-        canvas.hidden = false;
-        poster.hidden = true;
-        if (focusModel && progress >= .985 && progress <= 1.025 && document.activeElement === inspectButton) {
-          canvas.tabIndex = 0;
-          canvas.focus({preventScroll:true});
-        }
-        inspectButton.hidden = true;
-        lastRenderProgress = -1;
-        queue();
+      const model = await window.createAegisEnclosure(canvas);
+      if (!model) throw new Error('WebGL unavailable');
+      if (!needed()) { model.dispose(); return; }
+      renderer = model;
+      disposeTour();
+      canvas.hidden = false;
+      poster.hidden = true;
+      if (focusModel && document.activeElement === inspectButton) {
+        canvas.tabIndex = 0;
+        canvas.focus({preventScroll:true});
       }
+      inspectButton.hidden = true;
     }).catch(() => {
-      const bounds = stage.getBoundingClientRect();
-      const wasOnModel = bounds.top < innerHeight && bounds.bottom > 0;
       modelFailed = true;
-      showScene(false);
-      if (wasOnModel) {
-        stage.scrollIntoView({block:'start', behavior:'auto'});
-        if (focusModel) el('staticViewChoice').focus({preventScroll:true});
-      } else if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      if (tourFailed) showScene(false);
     }).finally(() => {
+      canvas.hidden = !renderer;
       canvas.style.removeProperty('visibility');
       focusModel = false;
       loadingModel = null;
+      lastRenderProgress = -1;
+      queue();
     });
   }
   showScene(!motion.matches);

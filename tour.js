@@ -1,11 +1,11 @@
-// Read a short run of H.264 samples starting at a keyframe. Safari can then
-// paint an exact scroll position without seeking a paused media element.
-function createTourFrameReader(url, stream, fps, paint, onError) {
+// Each film has contiguous H.264 samples. A single fetch can supply a sample
+// as soon as its bytes arrive, including on hosts that ignore Range requests.
+function createTourFrameReader(stream, fps, paint, onError) {
   const offsets = [stream.offset];
   for (const size of stream.sizes) offsets.push(offsets[offsets.length - 1] + size);
-  const groups = new Map(), frames = new Map();
-  const controller = new AbortController();
-  let wholeFile = null, desired = -1, shown = -1, busy = false, closed = false;
+  const bytes = new Uint8Array(offsets[offsets.length - 1]);
+  const frames = new Map();
+  let buffered = 0, desired = -1, shown = -1, busy = false, closed = false;
   let keepFrom = 0, keepTo = 0, direction = 1;
   const decoder = new VideoDecoder({
     output(frame) {
@@ -15,213 +15,260 @@ function createTourFrameReader(url, stream, fps, paint, onError) {
     },
     error() { if (!closed) onError(); }
   });
-  decoder.configure({codec: stream.codec, codedWidth: stream.width, codedHeight: stream.height,
-    description: Uint8Array.from(atob(stream.description), c => c.charCodeAt(0))});
-
+  try {
+    decoder.configure({codec: stream.codec, codedWidth: stream.width, codedHeight: stream.height,
+      description: Uint8Array.from(atob(stream.description), c => c.charCodeAt(0))});
+  } catch (error) {
+    decoder.close();
+    throw error;
+  }
   function releaseFrames() {
     for (const frame of frames.values()) frame.close();
     frames.clear();
   }
-  const groupSize = stream.keyInterval * 3;
-  async function groupBytes(start) {
-    if (wholeFile) return {bytes: wholeFile, offset: 0};
-    if (groups.has(start)) return groups.get(start);
-    const offset = offsets[start], end = offsets[Math.min(start + groupSize, stream.sizes.length)];
-    const response = await fetch(url + '?group=' + start, {
-      headers: {Range: 'bytes=' + offset + '-' + (end - 1)}, signal: controller.signal
-    });
-    if (!response.ok) throw new Error('Tour frames unavailable');
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (response.status === 200 && bytes.length >= offsets[offsets.length - 1]) {
-      wholeFile = bytes;
-      groups.clear();
-      return {bytes, offset: 0};
-    }
-    if (response.status !== 206 || bytes.length !== end - offset ||
-        !response.headers.get('Content-Range')?.startsWith('bytes ' + offset + '-' + (end - 1) + '/')) {
-      throw new Error('Incomplete tour frame range');
-    }
-    const group = {bytes, offset};
-    groups.set(start, group);
-    return group;
-  }
-  function display(index) {
-    shown = index;
-    paint(index, frames.get(index));
-  }
   async function render() {
+    if (busy || closed || desired < 0 || desired === shown || buffered < offsets[desired + 1]) return;
     busy = true;
     try {
-      while (!closed && desired !== shown) {
-        if (frames.has(desired)) { display(desired); continue; }
-        const group = Math.floor(desired / groupSize) * groupSize;
-        const {bytes, offset} = await groupBytes(group);
-        if (closed) return;
-        if (Math.floor(desired / groupSize) * groupSize !== group) continue;
-        const target = desired, first = target - target % stream.keyInterval;
-        // Keep at most three decoded frames. Compressed groups can be reused on reverse scroll.
-        releaseFrames();
-        keepFrom = direction < 0 ? Math.max(first, target - 2) : target;
-        keepTo = direction < 0 ? target : Math.min(target + 2, first + stream.keyInterval - 1, stream.sizes.length - 1);
-        for (let i = first; i <= keepTo; i++) {
-          decoder.decode(new EncodedVideoChunk({type: i === first ? 'key' : 'delta',
-            timestamp: Math.round(i * 1e6 / fps), data: bytes.subarray(offsets[i] - offset, offsets[i + 1] - offset)}));
+      while (!closed && desired !== shown && buffered >= offsets[desired + 1]) {
+        const target = desired;
+        if (!frames.has(target)) {
+          const first = target - target % stream.keyInterval;
+          releaseFrames();
+          keepFrom = direction < 0 ? Math.max(first, target - 2) : target;
+          keepTo = direction < 0 ? target : Math.min(target + 2, first + stream.keyInterval - 1, stream.sizes.length - 1);
+          while (buffered < offsets[keepTo + 1]) keepTo--;
+          for (let i = first; i <= keepTo; i++) {
+            decoder.decode(new EncodedVideoChunk({type: i === first ? 'key' : 'delta',
+              timestamp: Math.round(i * 1e6 / fps), data: bytes.subarray(offsets[i], offsets[i + 1])}));
+          }
+          await decoder.flush();
+          if (closed) return;
+          if (!frames.has(target)) throw new Error('Missing tour frame');
         }
-        await decoder.flush();
-        if (closed) return;
-        if (!frames.has(target)) throw new Error('Missing decoded tour frame');
-        display(frames.has(desired) ? desired : target);
+        if (frames.has(desired)) {
+          shown = desired;
+          paint(shown, frames.get(shown));
+        }
       }
-    } catch {
-      if (!closed) onError();
-    } finally { busy = false; }
+    } catch { if (!closed) onError(); }
+    finally { busy = false; }
+  }
+  function append(chunk) {
+    const length = Math.min(bytes.length - buffered, chunk.byteLength);
+    bytes.set(chunk.subarray(0, length), buffered);
+    buffered += length;
+    render();
   }
   return {
+    async read(response) {
+      if (response.body?.getReader) {
+        const reader = response.body.getReader();
+        try {
+          while (!closed) {
+            const {value, done} = await reader.read();
+            if (done || closed) break;
+            append(value);
+          }
+        } finally { reader.releaseLock(); }
+      } else if (!closed) append(new Uint8Array(await response.arrayBuffer()));
+      if (!closed && buffered < bytes.length) throw new Error('Incomplete tour film');
+    },
     seek(index) {
-      if (desired !== index) direction = index > desired ? 1 : -1;
+      if (index !== desired) direction = index > desired ? 1 : -1;
       desired = index;
-      if (!closed && !busy && shown !== index) render();
+      render();
     },
     dispose() {
       closed = true;
-      controller.abort();
       if (decoder.state !== 'closed') decoder.close();
       releaseFrames();
-      groups.clear();
-      wholeFile = null;
     }
   };
 }
 
-// The scroll path was sampled from the live model. A paused, short-GOP movie
-// lets the browser decode that path without constructing meshes on the UI thread.
-window.createAegisTour = function (stage, onFrame, onError) {
+// Browsers without WebCodecs seek locally in the downloaded film. The cabinet
+// overview keeps tracking scroll while the movie loads or a seek is pending.
+function createTourVideoReader(fps, paint, onError) {
   const video = document.createElement('video');
-  video.className = 'tour-film';
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
-  video.setAttribute('aria-hidden', 'true');
+  let url = '', desired = -1, shown = -1, closed = false;
+  function seek() {
+    if (closed || desired < 0 || video.readyState < 1 || video.seeking) return;
+    if (Math.round(video.currentTime * fps) !== desired) video.currentTime = desired / fps;
+    else if (video.readyState >= 2 && desired !== shown) {
+      shown = desired;
+      paint(desired, video);
+    }
+  }
+  video.onloadeddata = video.onseeked = seek;
+  video.onerror = onError;
+  return {
+    async read(response) {
+      const blob = await response.blob();
+      if (closed) return;
+      url = URL.createObjectURL(blob);
+      video.src = url;
+    },
+    seek(index) { desired = index; seek(); },
+    dispose() {
+      closed = true;
+      video.onloadeddata = video.onseeked = video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
+      if (url) URL.revokeObjectURL(url);
+    }
+  };
+}
+
+window.createAegisTour = function (stage, onFrame, onError) {
   const product = document.getElementById('product');
-  const useFrameReader = navigator.vendor === 'Apple Computer, Inc.' &&
-    typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function';
-  const surface = useFrameReader ? document.createElement('canvas') : null;
-  const context = surface?.getContext('2d', {alpha: false});
-  const screen = context ? surface : video;
-  screen.className = 'tour-film';
-  screen.setAttribute('aria-hidden', 'true');
-  if (context) screen.hidden = true;
-  stage.insertBefore(screen, product);
-  let reader = null;
+  function makeSurface() {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'tour-film';
+    canvas.hidden = true;
+    canvas.setAttribute('aria-hidden', 'true');
+    stage.insertBefore(canvas, product);
+    return canvas;
+  }
+  const overview = makeSurface(), detail = makeSurface();
+  const previewContext = overview.getContext('2d', {alpha:false});
+  const detailContext = detail.getContext('2d', {alpha:false});
+  const columns = 12, rows = 8, lastTile = columns * rows - 1;
   const quality = document.createElement('button');
   quality.type = 'button';
   quality.className = 'inspect-model tour-quality';
   quality.hidden = true;
   stage.append(quality);
-  let preferHD = false;
-  let orientation = '', track = null, target = 0;
-  let failed = false, active = true, loading = 0;
-  let presented = -1, decodedTime = null, frameCallback = null, stallTimer = 0;
-  let cover = false;
-  function fail() {
-    if (!active || failed) return;
-    failed = true;
-    onError();
-  }
-  function targetFrame() {
-    return Math.round(target * (track.frames.length - 1));
-  }
-  function stopTimer() {
-    clearTimeout(stallTimer);
-    stallTimer = 0;
-  }
-  function needsFrame() {
-    return presented < 0 || !track || Math.abs(targetFrame() - presented) > 1;
-  }
-  function monitor() {
-    if (!active || failed || document.hidden || !needsFrame()) {
-      stopTimer();
-      return;
-    }
-    if (!stallTimer) stallTimer = setTimeout(() => {
-      stallTimer = 0;
-      const box = stage.getBoundingClientRect();
-      if (!document.hidden && box.top < innerHeight && box.bottom > 0 && needsFrame()) fail();
-    }, presented < 0 ? 6000 : 2400);
-  }
-  function seek() {
-    if (!active || !track) return;
-    if (context) {
-      reader?.seek(targetFrame());
-      return;
-    }
-    if (video.readyState < 1 || video.seeking) return;
-    const time = targetFrame() / track.fps;
-    if (Math.abs(video.currentTime - time) > .25 / track.fps) video.currentTime = time;
-  }
-  function showFrame(time) {
-    if (!active || !track || video.readyState < 2) return;
-    const frame = Math.min(track.frames.length - 1, Math.round(time * track.fps));
-    if (frame === presented) return;
-    recordFrame(frame);
-  }
-  function recordFrame(frame) {
-    presented = frame;
-    stopTimer();
-    monitor();
-    onFrame();
-  }
-  function watchFrames() {
-    if (!video.requestVideoFrameCallback) return;
-    frameCallback = video.requestVideoFrameCallback((_, metadata) => {
-      if (!active) return;
-      decodedTime = metadata.mediaTime;
-      showFrame(decodedTime);
-      if (active) watchFrames();
-    });
-  }
-  function cancelFrame() {
-    if (frameCallback !== null) video.cancelVideoFrameCallback(frameCallback);
-    frameCallback = null;
-  }
-  let highDefinition = false, lastWidth = 0, lastHeight = 0, lastDensity = 0;
+
+  let orientation = '', track = null, sheet = null, sheetReady = false;
+  let tile = -1, detailedFrame = -1, presented = -1, target = 0;
+  let reader = null, download = null, coords = null, cover = false, active = true;
+  let preferHD = false, highDefinition = false, overviewFailed = false, filmFailed = false;
+  let lastWidth = 0, lastHeight = 0, lastDensity = 0;
   const unavailableHD = new Set();
-  function loadFilm(name, hd) {
-    highDefinition = hd;
-    cancelFrame();
-    stopTimer();
-    presented = -1;
-    decodedTime = null;
-    const url = 'assets/tour-' + name + (hd ? '-hd' : '') + '.mp4';
-    if (context) {
-      reader?.dispose();
-      reader = null;
-      surface.hidden = true;
-      if (track) {
-        const stream = track.streams[hd ? 'hd' : 'compact'];
-        try {
-          surface.width = stream.width;
-          surface.height = stream.height;
-          reader = createTourFrameReader(url, stream, track.fps, (frame, image) => {
-            context.drawImage(image, 0, 0);
-            surface.hidden = false;
-            recordFrame(frame);
-          }, mediaError);
-        } catch { mediaError(); return; }
+
+  function targetFrame() { return Math.round(target * (track.frames.length - 1)); }
+  function display() {
+    if (track && detailedFrame >= 0 && Math.abs(detailedFrame - targetFrame()) <= 1) {
+      presented = detailedFrame;
+      detail.hidden = false;
+      overview.hidden = true;
+    } else if (sheetReady) {
+      const next = Math.round(target * lastTile);
+      if (next !== tile) {
+        const w = overview.width, h = overview.height;
+        previewContext.drawImage(sheet, (next % columns) * w, Math.floor(next / columns) * h, w, h, 0, 0, w, h);
+        tile = next;
       }
-    } else {
-      video.src = url;
-      watchFrames();
+      presented = track ? Math.round(tile * (track.frames.length - 1) / lastTile) : -1;
+      overview.hidden = false;
+      detail.hidden = true;
     }
-    monitor();
+    return !overview.hidden || !detail.hidden;
   }
-  function mediaError() {
-    if (!active) return;
-    if (highDefinition) {
-      unavailableHD.add(orientation);
+  function stopFilm() {
+    download?.abort();
+    download = null;
+    reader?.dispose();
+    reader = null;
+    detailedFrame = -1;
+    detail.hidden = true;
+  }
+  function checkFailure() {
+    if (overviewFailed && filmFailed && active) onError();
+  }
+  function startFilm() {
+    if (!active || !track || reader || filmFailed || !(sheetReady || overviewFailed)) return;
+    const request = new AbortController();
+    download = request;
+    const stream = track.streams[highDefinition ? 'hd' : 'compact'];
+    function failFilm() {
+      if (!active || request !== download) return;
+      stopFilm();
+      if (highDefinition) {
+        unavailableHD.add(orientation);
+        highDefinition = false;
+        quality.hidden = true;
+        startFilm();
+      } else {
+        filmFailed = true;
+        checkFailure();
+      }
+      if (active) onFrame();
+    }
+    function paint(index, image) {
+      if (!active || request !== download || Math.abs(index - targetFrame()) > 1) return;
+      detailContext.drawImage(image, 0, 0);
+      detailedFrame = index;
+      display();
+      onFrame();
+    }
+    try {
+      if (!detailContext) throw new Error('Canvas unavailable');
+      detail.width = stream.width;
+      detail.height = stream.height;
+      try {
+        reader = createTourFrameReader(stream, track.fps, paint, failFilm);
+      } catch { reader = createTourVideoReader(track.fps, paint, failFilm); }
+      const current = reader;
+      const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4';
+      fetch(url, {signal:request.signal}).then(response => {
+        if (request !== download) return;
+        if (!response.ok) throw new Error('Tour film unavailable');
+        return current.read(response);
+      }).catch(failFilm);
+      current.seek(targetFrame());
+    } catch { failFilm(); }
+  }
+  function loadOrientation(name) {
+    stopFilm();
+    coords?.abort();
+    coords = new AbortController();
+    orientation = name;
+    track = null;
+    if (sheet) sheet.onload = sheet.onerror = null;
+    sheet = new Image();
+    const image = sheet;
+    tile = presented = -1;
+    overview.hidden = true;
+    sheetReady = overviewFailed = filmFailed = false;
+    const base = 'assets/tour-' + name;
+    image.onload = () => {
+      if (!active || image !== sheet) return;
+      sheetReady = Boolean(previewContext);
+      overviewFailed = !sheetReady;
+      overview.width = image.naturalWidth / columns;
+      overview.height = image.naturalHeight / rows;
+      display();
+      onFrame();
+      startFilm();
+      checkFailure();
+    };
+    image.onerror = () => {
+      if (!active || image !== sheet) return;
+      overviewFailed = true;
+      startFilm();
+      checkFailure();
+    };
+    image.fetchPriority = 'high';
+    image.src = base + '-overview.webp';
+    fetch(base + '.json?v=frame-recovery-1', {signal:coords.signal}).then(response => {
+      if (!response.ok) throw new Error('Missing tour coordinates');
+      return response.json();
+    }).then(data => {
+      if (!active || image !== sheet) return;
+      track = data;
+      startFilm();
+      onFrame();
+    }).catch(() => {
+      if (!active || image !== sheet) return;
+      filmFailed = true;
       quality.hidden = true;
-      loadFilm(orientation, false);
-    } else fail();
+      checkFailure();
+    });
   }
   function source() {
     const w = stage.clientWidth, h = stage.clientHeight, density = window.devicePixelRatio || 1;
@@ -239,24 +286,14 @@ window.createAegisTour = function (stage, onFrame, onError) {
     quality.hidden = !(needsHD && limited && hdAvailable);
     quality.textContent = preferHD ? 'Use less data' : 'View in HD';
     const hd = needsHD && (!limited || preferHD) && hdAvailable;
-    if (name === orientation) {
-      if (hd !== highDefinition) loadFilm(name, hd);
-      return;
+    if (name !== orientation) {
+      highDefinition = hd;
+      loadOrientation(name);
+    } else if (hd !== highDefinition) {
+      highDefinition = hd;
+      stopFilm();
+      startFilm();
     }
-    orientation = name;
-    track = null;
-    const id = ++loading;
-    const url = 'assets/tour-' + name;
-    loadFilm(name, hd);
-    fetch(url + '.json?v=frame-recovery-1').then(response => {
-      if (!response.ok) throw new Error('Missing tour coordinates');
-      return response.json();
-    }).then(data => {
-      if (!active || id !== loading) return;
-      track = data;
-      if (context) loadFilm(name, highDefinition);
-      mediaReady();
-    }).catch(() => { if (id === loading) fail(); });
   }
   quality.addEventListener('click', () => {
     preferHD = !preferHD;
@@ -264,31 +301,16 @@ window.createAegisTour = function (stage, onFrame, onError) {
     source();
     onFrame();
   });
-  function mediaReady() {
-    // Metadata and the coordinate track can finish in either order.
-    if (!video.seeking) {
-      if (decodedTime !== null) showFrame(decodedTime);
-      else if (!video.requestVideoFrameCallback) showFrame(video.currentTime);
-    }
-    seek();
-  }
-  video.addEventListener('loadedmetadata', seek);
-  video.addEventListener('loadeddata', mediaReady);
-  video.addEventListener('canplay', mediaReady);
-  video.addEventListener('seeked', mediaReady);
-  video.addEventListener('error', mediaError);
   function draw(fraction) {
     target = Math.max(0, Math.min(1, fraction));
     source();
-    if (track) {
-      const relativeAspect = (stage.clientWidth / stage.clientHeight) / (track.w / track.h);
-      cover = stage.classList.contains('deployed') || (relativeAspect > .82 && relativeAspect < 1.22);
-      const fit = cover ? 'cover' : 'contain';
-      screen.style.objectFit = fit;
-    }
-    seek();
-    monitor();
-    return presented >= 0;
+    const aspect = orientation === 'portrait' ? .5 : 11 / 7;
+    const relativeAspect = (stage.clientWidth / stage.clientHeight) / aspect;
+    cover = stage.classList.contains('deployed') || (relativeAspect > .82 && relativeAspect < 1.22);
+    const fit = cover ? 'cover' : 'contain';
+    if (overview.style.objectFit !== fit) overview.style.objectFit = detail.style.objectFit = fit;
+    if (track) reader?.seek(targetFrame());
+    return display();
   }
   // Use the same centered crop as the film when projecting labels and hotspots.
   function map(point) {
@@ -324,15 +346,13 @@ window.createAegisTour = function (stage, onFrame, onError) {
     },
     dispose() {
       active = false;
-      stopTimer();
-      cancelFrame();
-      reader?.dispose();
-      surface?.remove();
+      coords?.abort();
+      stopFilm();
+      if (sheet) sheet.onload = sheet.onerror = null;
+      sheet = null;
+      overview.remove();
+      detail.remove();
       quality.remove();
-      video.removeEventListener('error', mediaError);
-      video.removeAttribute('src');
-      video.load();
-      video.remove();
     }
   };
 };

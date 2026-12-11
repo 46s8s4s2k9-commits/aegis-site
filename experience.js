@@ -55,13 +55,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const clamp = (value) => Math.min(1, Math.max(0, value));
   const INSPECTION_STOP = 1;
   const PRO_ARRIVAL_STOP = 1.78;
+  const PRO_DEPARTURE_STOP = 2.705;
+  const PRO_MAX_ARRIVAL_STOP = 3.8;
   const END = 5.40;
   // Each stop pairs tour progress with cumulative visible cabinet change.
   // Sampled between stops from the desktop and portrait model renders with ambient animation frozen.
   const sectionMotion = [
     [0, 0], [0.49, 60], [0.66, 96], [0.79, 126], [0.91, 135],
-    [INSPECTION_STOP, 146], [PRO_ARRIVAL_STOP, 219], [2.085, 377], [2.38, 534], [2.705, 735],
-    [3.8, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
+    [INSPECTION_STOP, 146], [PRO_ARRIVAL_STOP, 219], [2.085, 377], [2.38, 534], [PRO_DEPARTURE_STOP, 735],
+    [PRO_MAX_ARRIVAL_STOP, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
   ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
   function interpolatePath(points, value, from, to) {
@@ -650,13 +652,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const start = progressAt(Math.min(from, to));
       const end = progressAt(Math.max(from, to));
       const change = cabinetChangeAt(end) - cabinetChangeAt(start);
-      // Give the closing panels, outdoor arrival, and reopening more time within this single turn.
-      const proHandoffChange = Math.max(0,
-        cabinetChangeAt(Math.min(end, PRO_ARRIVAL_STOP)) - cabinetChangeAt(Math.max(start, INSPECTION_STOP)));
-      const duration = 510 + 4 * change + 13 * proHandoffChange;
-      const handoffShare = change > 0 ? proHandoffChange / change : 0;
-      // Halve the pace within the Pro handoff, including partial turns and reversals.
-      return duration * (1 + handoffShare);
+      const easingTime = 510;
+      if (change === 0) return easingTime;
+
+      // Apply each speed only to the model change within that handoff.
+      const changeWithin = (first, last) => Math.max(0,
+        cabinetChangeAt(Math.min(end, last)) - cabinetChangeAt(Math.max(start, first)));
+      const proHandoffChange = changeWithin(INSPECTION_STOP, PRO_ARRIVAL_STOP);
+      const proMaxHandoffChange = changeWithin(PRO_DEPARTURE_STOP, PRO_MAX_ARRIVAL_STOP);
+      const baseRate = 4 + easingTime / change;
+      const otherChange = change - proHandoffChange - proMaxHandoffChange;
+      return otherChange * baseRate
+        + proHandoffChange * (baseRate + 13) / 0.5
+        + proMaxHandoffChange * baseRate / 0.75;
     },
     seek(p) {
       stopPlayback();

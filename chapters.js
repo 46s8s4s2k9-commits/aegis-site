@@ -6,7 +6,7 @@
   const root = document.documentElement;
   const journey = document.getElementById('journey');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const duration = 420;
+  const duration = 540;
   const tolerance = 2;
   const wheelThreshold = 56;
   const touchThreshold = 48;
@@ -84,7 +84,8 @@
         return;
       }
       const t = immediate || reduced.matches ? 1 : Math.max(0, Math.min(1, (now - began) / duration));
-      const eased = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      // Quintic smoothstep keeps acceleration continuous through the turn.
+      const eased = t ** 3 * (10 + t * (-15 + 6 * t));
       window.scrollTo({top: from + (to - from) * eased, behavior: 'instant'});
       written = window.scrollY;
       if (t < 1) frame = requestAnimationFrame(tick);

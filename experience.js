@@ -53,12 +53,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const stillIntro = el('stillIntro');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (value) => Math.min(1, Math.max(0, value));
+  const INSPECTION_STOP = 1;
+  const PRO_ARRIVAL_STOP = 1.78;
   const END = 5.40;
   // Each stop pairs tour progress with cumulative visible cabinet change.
   // Sampled between stops from the desktop and portrait model renders with ambient animation frozen.
   const sectionMotion = [
     [0, 0], [0.49, 60], [0.66, 96], [0.79, 126], [0.91, 135],
-    [1, 146], [1.78, 219], [2.085, 377], [2.38, 534], [2.705, 735],
+    [INSPECTION_STOP, 146], [PRO_ARRIVAL_STOP, 219], [2.085, 377], [2.38, 534], [2.705, 735],
     [3.8, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
   ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
@@ -628,9 +630,13 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     modelTransitionDuration(from, to) {
       if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;
-      const change = Math.abs(cabinetChangeAt(progressAt(to)) - cabinetChangeAt(progressAt(from)));
-      // Allow time to ease in and out, then add time in proportion to the cabinet change.
-      return 510 + 4 * change;
+      const start = progressAt(Math.min(from, to));
+      const end = progressAt(Math.max(from, to));
+      const change = cabinetChangeAt(end) - cabinetChangeAt(start);
+      // Give the closing panels, outdoor arrival, and reopening more time within this single turn.
+      const proHandoffChange = Math.max(0,
+        cabinetChangeAt(Math.min(end, PRO_ARRIVAL_STOP)) - cabinetChangeAt(Math.max(start, INSPECTION_STOP)));
+      return 510 + 4 * change + 13 * proHandoffChange;
     },
     seek(p) {
       stopPlayback();
@@ -656,7 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   function exploreSystem() {
     window.aegisChapters?.stop();
-    window.aegisExperience.seek(1);
+    window.aegisExperience.seek(INSPECTION_STOP);
     if (!enabled || motion.matches) {
       stage.scrollIntoView({behavior: 'auto', block: 'start'});
       el('staticViewChoice').focus({preventScroll: true});
@@ -671,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
   el('exploreSystem').addEventListener('click', exploreSystem);
   inspectButton.addEventListener('click', () => {
     if (modelFailed || contextLost || loadingModel) return;
-    window.aegisExperience.seek(1);
+    window.aegisExperience.seek(INSPECTION_STOP);
     inspectButton.focus({preventScroll:true});
     focusModel = true;
     loadModel();

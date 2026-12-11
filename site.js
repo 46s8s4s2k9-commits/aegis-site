@@ -14,7 +14,7 @@
    window.aegisExperience?.stop();
    if (!window.aegisChapters?.goTo(target, {immediate})) {
      const skipMotion = immediate || motion.matches || Math.abs(target.getBoundingClientRect().top) > innerHeight * 1.8;
-     target.scrollIntoView({behavior: skipMotion ? 'instant' : 'smooth', block: 'start'});
+     target.scrollIntoView({behavior: skipMotion ? 'auto' : 'smooth', block: 'start'});
    }
    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
    target.focus({preventScroll: true});

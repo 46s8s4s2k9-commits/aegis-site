@@ -4,40 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Explore AEGIS battery thermal management. Compare Pro and Pro Max, discover the air and liquid cooling system, and meet the team behind AEGIS.">
-  <title>AEGIS — Energy, composed</title>
-  <meta property="og:title" content="AEGIS — Energy, composed">
-  <meta property="og:description" content="Meet AEGIS Pro and Pro Max. Explore the thermal system, the details and the people behind it.">
+  <meta name="description" content="AEGIS develops cooling systems for battery storage cabinets. Compare the Pro and Pro Max designs and see how the prototype controller performed in a bench test.">
+  <title>AEGIS — Battery cooling systems</title>
+  <meta property="og:title" content="AEGIS — Battery cooling systems">
+  <meta property="og:description" content="Compare the AEGIS Pro and Pro Max cabinet designs and see results from the prototype cooling controller.">
   <meta property="og:type" content="website">
-  <link rel="icon" href="assets/mark.svg?v=brand-1" type="image/svg+xml">
+  <link rel="icon" href="assets/mark.svg?v=perf-1" type="image/svg+xml">
   <link rel="preload" href="assets/enclosure-poster.webp" as="image">
   <link rel="preload" href="assets/spectral-bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=spectral-barlow-1">
+  <link rel="stylesheet" href="style.css?v=scene-edges-1">
   <link rel="stylesheet" href="site.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="adrc.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="pages.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="story-depth.css?v=chapters-2">
   <link rel="stylesheet" href="deployment-inspection.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="chapters.css?v=controller-1">
-  <script defer src="site.js?v=nav-1"></script>
-  <script defer src="chapters.js?v=gesture-3"></script>
+  <script defer src="site.js?v=perf-1"></script>
+  <script defer src="chapters.js?v=perf-1"></script>
   <script defer src="adrc.js?v=bench-1"></script>
-  <script defer src="inspection.js?v=clarity-3"></script>
-  <script defer src="story-depth.js?v=chapters-2"></script>
-  <script defer src="deployment-inspection.js?v=product-intent-1"></script>
-  <script defer src="environment-atmosphere.js?v=immersive-1"></script>
-  <script defer src="outdoor-world.js?v=clarity-3"></script>
-  <script defer src="experience.js?v=paced-2"></script>
-  <script defer src="interior.js?v=thermal-focus-1"></script>
-  <script defer src="enclosure.js?v=thermal-focus-2"></script>
-<link rel="stylesheet" href="/aegis-site/brand.css?v=brand-1">
+  <script defer src="inspection.js?v=product-copy-1"></script>
+  <script defer src="story-depth.js?v=perf-1"></script>
+  <script defer src="deployment-inspection.js?v=product-copy-1"></script>
+  <script defer src="environment-atmosphere.js?v=perf-1"></script>
+  <script defer src="tour.js?v=scene-edges-1"></script>
+  <script defer src="experience.js?v=product-copy-1"></script>
+<link rel="stylesheet" href="/aegis-site/brand.css?v=perf-1">
 <link rel="stylesheet" href="environment.css?v=clarity-3">
 <link rel="stylesheet" href="/aegis-site/evidence.css?v=spectral-barlow-1">
 </head>
 <body id="exterior">
 <a class="skip-link" href="#adrc" data-en="Skip the animation" data-zh="跳过动画">Skip the animation</a>
       <header class="topbar site-header">
-        <a class="wordmark" href="#exterior" id="home" aria-label="AEGIS, reset exterior view"><span class="brand-symbol" aria-hidden="true"></span>AEGIS</a>
+        <a class="wordmark" href="#exterior" id="home" aria-label="AEGIS home"><span class="brand-symbol" aria-hidden="true"></span>AEGIS</a>
         <span class="header-section" id="sectionName">Thermal systems</span>
 
         <nav class="main-nav" id="mainNav" aria-label="Main navigation">
@@ -49,49 +47,49 @@
         <div class="tools">
           <a class="mobile-results" href="#results">Test results</a>
           <button class="menu-toggle" type="button" id="menuToggle" aria-controls="mainNav" aria-expanded="false" aria-label="Open navigation"><span></span><span></span></button>
-          <button class="play" id="play" type="button" aria-pressed="false" hidden><span class="play-icon" aria-hidden="true"></span><span id="playText">Play view</span></button>
+          <button class="play" id="play" type="button" aria-pressed="false" hidden><span class="play-icon" aria-hidden="true"></span><span id="playText">Play tour</span></button>
           
         </div>
       </header>
 
   <main id="mainContent">
   <div id="stillIntro" hidden></div>
-  <section class="journey" id="journey" aria-label="Interactive product experience">
+  <section class="journey" id="journey" aria-label="Battery cooling system tour">
     <div class="stage" id="stage">
       <div class="deployment-environments" id="deploymentEnvironments" aria-hidden="true" hidden>
-        <div class="landscape-far" id="landscapeFar"><img id="desertLandscape" src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastLandscape" src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
-        <div class="landscape-ground" id="landscapeGround"><img id="desertGround" src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastGround" src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
+        <div class="landscape-far" id="landscapeFar"><img id="desertLandscape" data-src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastLandscape" data-src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
+        <div class="landscape-ground" id="landscapeGround"><img id="desertGround" data-src="assets/deployment-desert-v3.webp" alt="" decoding="async"><img id="coastGround" data-src="assets/deployment-coast-v3.webp" alt="" decoding="async"></div>
         <div class="landscape-scrim"></div>
       </div>
       <div class="product" id="product">
-        <img class="poster" id="poster" src="assets/enclosure-poster.webp" alt="AEGIS storage enclosure with four service doors and a slim cyan status light.">
-        <canvas id="enclosure" role="img" aria-label="AEGIS enclosure. Scroll to reveal its thermal system; drag to rotate after the sequence ends." hidden></canvas>
-        <div class="annotation" id="airLabel" aria-hidden="true"><i></i><span>Internal air circulation</span></div>
+        <img class="poster" id="poster" fetchpriority="high" src="assets/enclosure-poster.webp" alt="AEGIS battery storage cabinet with four service doors.">
+        <canvas id="enclosure" role="img" aria-label="Cutaway of an AEGIS battery storage cabinet." hidden></canvas>
+        <div class="annotation" id="airLabel" aria-hidden="true"><i></i><span>Internal airflow</span></div>
         <div class="annotation" id="liquidLabel" aria-hidden="true"><i></i><span>Coolant circuit</span></div>
         <div class="annotation" id="sensorLabel" aria-hidden="true"><i></i><span>Temperature sensors</span></div>
       </div>
       <div class="macro-scrim" aria-hidden="true"></div>
       <canvas class="weather-canvas" id="weatherCanvas" aria-hidden="true"></canvas>
       <section class="deployment-copy" id="deploymentCopy" aria-labelledby="deploymentTitle" hidden><h2 id="deploymentTitle">AEGIS Pro</h2><div class="deployment-context"><p class="deployment-audience" id="deploymentAudience" aria-hidden="true"></p><p class="deployment-hardware" id="deploymentHardware" aria-hidden="true" hidden></p></div></section>
-      <aside class="static-controls" id="staticVariants" aria-label="Choose a still view" hidden>
-        <label id="stillLabel" for="staticViewChoice">Explore a still view</label>
-        <select id="staticViewChoice" aria-label="Choose a still view"><optgroup id="hardwareOptions" label="Thermal systems">
+      <aside class="static-controls" id="staticVariants" aria-label="Choose a model and view" hidden>
+        <label id="stillLabel" for="staticViewChoice">Model and view</label>
+        <select id="staticViewChoice" aria-label="Choose a model and view"><optgroup id="hardwareOptions" label="Thermal systems">
           <option value="pro:wide">AEGIS Pro · Overview</option><option value="pro:sensor">AEGIS Pro · Sensors</option><option value="pro:fan">AEGIS Pro · Fans</option>
           <option value="pro-max:wide">AEGIS Pro Max · Overview</option><option value="pro-max:sensor">AEGIS Pro Max · Sensors</option><option value="pro-max:fan">AEGIS Pro Max · Fans</option>
         </optgroup></select>
       </aside>
       <div class="story" id="openingCopy">
-        <p class="kicker" id="kicker">Battery Energy Storage</p>
-        <h1><span id="titleTop">Energy,</span><br><em id="titleBottom">composed.</em></h1>
-        <p class="opening-problem">AEGIS uses liquid cooling to manage battery temperature. As batteries charge and discharge, coolant flows through plates on each rack and carries heat back to the cooling unit. The controller uses temperature and humidity readings to adjust cooling and airflow inside the cabinet.</p>
+        <p class="kicker" id="kicker">Energy storage systems</p>
+        <h1><span id="titleTop">Battery</span><br><em id="titleBottom">cooling</em></h1>
+        <p class="opening-problem">As batteries charge and discharge, cold plates carry heat from the racks to the cooling unit. The AEGIS controller uses temperature and humidity readings to adjust cooling and airflow inside the cabinet.</p>
         <div class="opening-actions">
           <button type="button" id="exploreSystem">Explore the system <span aria-hidden="true">↗</span></button>
           <a href="#results">See test results <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-      <div class="detail-copy" id="detailCopy" aria-hidden="true">
-        <h2 id="detailTitle">Internal air circulation</h2>
-        <p id="detailDescription">Internal fans recirculate air through the service aisle.</p>
+      <div class="detail-copy" id="detailCopy" aria-hidden="true" hidden>
+        <h2 id="detailTitle">Cabinet interior</h2>
+        <p id="detailDescription">The battery racks share a cooling unit. Each rack has its own cold plate.</p>
       </div>
       <div class="inspection-hud" id="inspectionHud" aria-hidden="true" hidden>
         <svg class="inspection-lines" width="100%" height="100%"><g id="inspectionLinks"></g><path id="inspectionBrackets"></path><polyline id="inspectionLeader"></polyline></svg>
@@ -103,6 +101,7 @@
         <p id="componentDescription"></p>
       </aside>
       <footer class="foot">
+        <button id="inspectModel" class="inspect-model" type="button" hidden>Inspect in 3D</button>
         <span class="hint" id="hint" hidden><i aria-hidden="true"></i><span id="hintText"></span></span>
         <select class="component-select" id="componentSelect" aria-label="Choose a component to inspect" aria-controls="componentInfo" hidden></select>
       </footer>
@@ -111,8 +110,7 @@
 <section id="adrc" class="controller-walkthrough control-chapter chapter-panel" aria-labelledby="adrcTitle">
   <div class="control-inner">
     <header class="control-heading">
-      <p class="control-kicker">Inside the controller</p>
-      <h2 id="adrcTitle">How does AEGIS know how much to cool?</h2>
+      <h2 id="adrcTitle">How AEGIS adjusts cooling</h2>
       <p>AEGIS uses active disturbance rejection control (ADRC) to adjust liquid cooling as the heat load changes.</p>
     </header>
     <div class="control-layout">
@@ -129,47 +127,46 @@
           <button type="button" role="tab" id="actTab" aria-controls="actPanel" aria-selected="false" tabindex="-1">Act</button>
         </div>
         <div id="sensePanel" data-signal="Cabinet air temperature" role="tabpanel" aria-labelledby="senseTab" tabindex="0">
-          <h3>Read the cabinet temperature.</h3>
-          <p>A sensor measures the air inside the cabinet. The controller checks how far that reading is from its target and passes the measurement to its observer.</p>
+          <h3>Cabinet temperature</h3>
+          <p>A sensor measures the air temperature inside the cabinet. The controller compares the reading with the target temperature.</p>
         </div>
         <div id="estimatePanel" data-signal="Disturbance estimate" role="tabpanel" aria-labelledby="estimateTab" tabindex="0">
-          <h3>Estimate the extra heat.</h3>
-          <p>The extended state observer predicts how the temperature should change after the last cooling command. The difference between its prediction and the sensor reading helps it estimate the heat disturbance.</p>
+          <h3>Heat load</h3>
+          <p>The controller predicts how the temperature will change after each cooling adjustment. It uses the difference between its prediction and the sensor reading to estimate changes in heat load.</p>
         </div>
         <div id="actPanel" data-signal="Cooling command" role="tabpanel" aria-labelledby="actTab" tabindex="0">
-          <h3>Adjust the cooling output.</h3>
-          <p>ADRC combines the heat estimate with the remaining temperature error to set the next cooling command. The next sensor reading tells the controller how the cabinet responded.</p>
+          <h3>Cooling output</h3>
+          <p>The controller adjusts cooling based on the estimated heat load and the difference between the measured and target temperatures.</p>
         </div>
       </div>
     </div>
-    <div class="control-foot"><a class="evidence-link" href="#results">See the prototype result <span aria-hidden="true">↓</span></a></div>
+    <div class="control-foot"><a class="evidence-link" href="#results">View bench test results <span aria-hidden="true">↓</span></a></div>
   </div>
 </section>
 
 <section id="results" class="controller-results control-chapter chapter-panel" aria-labelledby="resultsTitle">
   <div class="control-inner">
     <header class="control-heading">
-      <p class="control-kicker">Prototype test</p>
-      <h2 id="resultsTitle">How far past the target?</h2>
+      <h2 id="resultsTitle">Prototype test results</h2>
     </header>
     <div class="result-panel" id="benchPanel">
       <h3><span class="result-number">≈17%</span> lower peak overshoot</h3>
       <div class="bench-notes">
-        <p>We compared AEGIS ADRC with conventional PID control by measuring how far the cabinet air rose above the new temperature target.</p>
-        <p class="result-method">Bench test on 27 September 2026 · One run per controller with the same target change.</p>
+        <p>We raised the cabinet air temperature target from 30°C to 33°C. AEGIS overshot the new target by 0.45°C. The conventional <abbr title="proportional–integral–derivative">PID</abbr> controller overshot it by 0.54°C.</p>
+        <p class="result-method">Bench test, 27 September 2026. One run per controller.</p>
       </div>
       <details class="prototype-photo">
         <summary>View the earlier airflow prototype</summary>
         <figure><img src="assets/airflow-prototype.jpg" width="1024" height="498" loading="lazy" alt="Fans mounted inside the team’s early cabinet beside the monitoring laptop."><figcaption>The team built this airflow prototype before adding liquid cooling.</figcaption></figure>
       </details>
     </div>
-    <div class="control-foot"><a class="evidence-link" href="story/#prototype-test">Follow the prototype story <span aria-hidden="true">→</span></a></div>
+    <div class="control-foot"><a class="evidence-link" href="story/#prototype-test">Prototype development <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 <section id="team" class="story-cover image-scene story-gateway chapter-panel" data-story-depth aria-labelledby="storyTitle" data-header="light"><img class="scene-image" src="assets/art-plateau.webp" width="1672" height="941" alt="A snowy mountain landscape" loading="lazy"><div class="scene-shade"></div><a class="story-gateway-link" href="/aegis-site/story/"><div class="story-cover-copy"><p class="eyebrow" data-en="Our story" data-zh="我们的故事">Our story</p><h2 id="storyTitle" data-en="How AEGIS
 began" data-zh="AEGIS 的起点">How AEGIS<br>began</h2><span class="gateway-read" data-en="Read our story →" data-zh="阅读我们的故事 →">Read our story →</span></div></a></section>
 <section id="people" class="team-gateway chapter-panel" aria-labelledby="teamGatewayTitle"><a href="/aegis-site/team/" class="team-gateway-link"><div class="team-photo-slot"><img src="/aegis-site/assets/team-group.webp" alt="AEGIS team group portrait" width="1672" height="941" loading="lazy" decoding="async"></div><div class="team-gateway-caption"><h2 id="teamGatewayTitle" data-en="Meet the team" data-zh="认识团队">Meet the team</h2><span class="gateway-action" data-en="View team profiles →" data-zh="查看团队成员介绍 →">View team profiles →</span></div></a></section>
-<section id="contact" class="contact-scene image-scene chapter-panel" aria-labelledby="beliefTitle" data-header="light"><img class="scene-image" src="assets/art-coast.webp" width="1672" height="941" alt="Quiet sea and coastal cliffs at blue hour" loading="lazy"><div class="scene-shade"></div><div class="belief-copy"><p class="eyebrow" data-en="One belief remains" data-zh="始终不变的信念">One belief remains</p><h2 id="beliefTitle" data-en="Energy should be reliable.\nWherever life takes place." data-zh="无论生活在何处，\n能源都应可靠。">Energy should be reliable.<br>Wherever life takes place.</h2><p data-en="Online inquiries are currently closed." data-zh="线上咨询暂时关闭。">Online inquiries are currently closed.</p></div><footer class="art-footer"><div class="footer-brand"><span class="brand-symbol" aria-hidden="true"></span>AEGIS</div><div class="footer-meta"><span>© AEGIS 2026</span></div></footer></section>
+<section id="contact" class="contact-scene image-scene chapter-panel" aria-labelledby="beliefTitle" data-header="light"><img class="scene-image" src="assets/art-coast.webp" width="1672" height="941" alt="Quiet sea and coastal cliffs at blue hour" loading="lazy"><div class="scene-shade"></div><div class="belief-copy"><h2 id="beliefTitle" data-en="Contact AEGIS" data-zh="联系 AEGIS">Contact AEGIS</h2><p data-en="Online enquiries are currently closed." data-zh="线上咨询暂时关闭。">Online enquiries are currently closed.</p></div><footer class="art-footer"><div class="footer-brand"><span class="brand-symbol" aria-hidden="true"></span>AEGIS</div><div class="footer-meta"><span>© AEGIS 2026</span></div></footer></section>
 
 </main>
 

@@ -591,7 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopPlayback();inspection.clear();deploymentInspection.clear();
     if(!enabled||motion.matches){selectStaticVariant(p>3.44?'pro-max':'pro',p===2.085||p===4.105?'sensor':p===2.705||p===4.725?'fan':'wide');window.scrollTo({top:0,behavior:'auto'});return;}
     progress=sequence(p);lastRenderProgress=-1;clearOrbit();window.scrollTo({top:scrollAt(progress),behavior:'auto'});queue();
-  },stop:stopPlayback, explore:exploreSystem};
+  },stop:stopPlayback, explore:exploreSystem, reset};
   function exploreSystem() {
     window.aegisChapters?.stop();
     window.aegisExperience.seek(1);

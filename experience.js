@@ -49,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const el = (id) => document.getElementById(id);
   const canvas = el('enclosure');
   const poster = el('poster');
+  const exteriorPoster = poster.getAttribute('src');
   const openingCopy = el('openingCopy');
   const stillIntro = el('stillIntro');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -478,7 +479,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAnnotations();
       }
       // The poster and captions follow native scroll even while the 3D files arrive.
-      const preview = progress < .36 ? 'assets/enclosure-poster.webp' : 'assets/interior-poster.webp';
+      const preview = progress < .36 ? exteriorPoster : 'assets/interior-poster.webp';
       if (!ready && !tour?.waitingForStill() && poster.getAttribute('src') !== preview) {
         poster.src = preview;
         poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;

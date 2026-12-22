@@ -125,14 +125,30 @@ function createTourVideoReader(fps, paint, onError) {
   };
 }
 
-// Warm only the first strip after the hero. The film and model remain lazy.
+// The inspection button must work even while the full coordinate index is in flight.
+// The asset test checks these camera anchors against the master tracks.
+const inspectionPose = {"portrait":{"w":420,"h":840,"p":{"air":[0.8314,0.6623,true],"liquid":[0.3879,0.5504,true],"sensors":[0.2843,0.6571,true]}},"wide":{"w":1100,"h":700,"p":{"air":[0.6991,0.723,true],"liquid":[0.4395,0.5155,true],"sensors":[0.3794,0.7092,true]}}};
+const stillUrl = (name, index) => 'assets/tour-v2/' + name + '-stop-' + index + '.webp';
+const reducedData = () => navigator.connection?.saveData ||
+  matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
+let inspectionImage;
+window.addEventListener('DOMContentLoaded', () => {
+  if (reducedData() || document.hidden || (location.hash && location.hash !== '#journey')) return;
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  const image = new Image();
+  image.fetchPriority = 'low';
+  image.onerror = () => { if (inspectionImage === image) inspectionImage = null; };
+  image.src = stillUrl(stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide', 105);
+  inspectionImage = image;
+}, {once: true});
+
+// After the hero, warm only the opening strip. The film and model remain lazy.
 const stripUrl = (name, index) => 'assets/tour-v2/' + name + '-strip-' + index + '.webp';
 let openingStrip;
 window.addEventListener('load', () => {
   const warm = () => {
-    if (window.scrollY || document.hidden || navigator.connection?.saveData ||
-        matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches ||
-        document.querySelector('.tour-film')) return;
+    if (window.scrollY || document.hidden || reducedData() || document.querySelector('.tour-film')) return;
     const stage = document.getElementById('stage');
     if (!stage) return;
     const image = new Image();
@@ -336,14 +352,16 @@ window.createAegisTour = function (stage, onFrame, onError) {
   function requestStill(index) {
     if (still?.index === index) return;
     cancelStill();
-    const image = new Image();
+    const url = stillUrl(orientation, index);
+    const image = inspectionImage?.getAttribute('src') === url ? inspectionImage : new Image();
+    if (image === inspectionImage) inspectionImage = null;
     const entry = {index, image, ready:false};
     still = entry;
     image.className = 'tour-film tour-still';
     image.alt = '';
     image.hidden = true;
     image.fetchPriority = 'high';
-    image.src = 'assets/tour-v2/' + orientation + '-stop-' + index + '.webp';
+    if (!image.src) image.src = url;
     image.decode().then(() => {
       if (!active || still !== entry) return;
       entry.ready = true;
@@ -479,13 +497,15 @@ window.createAegisTour = function (stage, onFrame, onError) {
 
   // Use the same centered crop as the film when projecting labels and hotspots.
   function map(point) {
-    if (!point || !track) return null;
+    if (!point) return null;
+    const camera = track ?? inspectionPose[orientation];
     const w = stage.clientWidth, h = stage.clientHeight;
-    const scale = (cover ? Math.max : Math.min)(w / track.w, h / track.h);
-    return {x:.5 + (point[0] - .5)*track.w*scale/w, y:.5 + (point[1] - .5)*track.h*scale/h,
+    const scale = (cover ? Math.max : Math.min)(w / camera.w, h / camera.h);
+    return {x:.5 + (point[0] - .5)*camera.w*scale/w, y:.5 + (point[1] - .5)*camera.h*scale/h,
       visible: point[2] !== false};
   }
   function state() {
+    if (!track && presented === 105) return inspectionPose[orientation];
     if (!track || presented < 0) return null;
     return track.frames[presented];
   }

@@ -1,11 +1,18 @@
-// Each film has contiguous H.264 samples. A single fetch can supply a sample
-// as soon as its bytes arrive, including on hosts that ignore Range requests.
+// The compact fallback is contiguous. High-detail groups may arrive in any
+// order, so the decoder tracks the received prefix of each group separately.
 function createTourFrameReader(stream, fps, paint, onError) {
   const offsets = [stream.offset];
   for (const size of stream.sizes) offsets.push(offsets[offsets.length - 1] + size);
   const bytes = new Uint8Array(offsets[offsets.length - 1]);
   const frames = new Map();
-  let buffered = 0, desired = -1, shown = -1, busy = false, closed = false;
+  const group = stream.group || stream.sizes.length;
+  const received = new Uint32Array(Math.ceil(stream.sizes.length / group));
+  const startOf = part => part === 0 ? 0 : offsets[part * group];
+  function buffered(index) {
+    const part = Math.floor(index / group);
+    return !closed && startOf(part) + received[part] >= offsets[index + 1];
+  }
+  let desired = -1, shown = -1, busy = false, closed = false;
   let keepFrom = 0, keepTo = 0, direction = 1;
   const decoder = new VideoDecoder({
     output(frame) {
@@ -27,17 +34,17 @@ function createTourFrameReader(stream, fps, paint, onError) {
     frames.clear();
   }
   async function render() {
-    if (busy || closed || desired < 0 || desired === shown || buffered < offsets[desired + 1]) return;
+    if (busy || closed || desired < 0 || desired === shown || !buffered(desired)) return;
     busy = true;
     try {
-      while (!closed && desired !== shown && buffered >= offsets[desired + 1]) {
+      while (!closed && desired !== shown && buffered(desired)) {
         const target = desired;
         if (!frames.has(target)) {
           const first = target - target % stream.keyInterval;
           releaseFrames();
           keepFrom = Math.max(first, target - (direction < 0 ? 3 : 1));
-          keepTo = Math.min(target + (direction < 0 ? 1 : 3), first + stream.keyInterval - 1, stream.sizes.length - 1);
-          while (buffered < offsets[keepTo + 1]) keepTo--;
+          keepTo = Math.min(target + (direction < 0 ? 1 : 2), first + stream.keyInterval - 1, stream.sizes.length - 1);
+          while (!buffered(keepTo)) keepTo--;
           for (let i = first; i <= keepTo; i++) {
             decoder.decode(new EncodedVideoChunk({type: i === first ? 'key' : 'delta',
               timestamp: Math.round(i * 1e6 / fps), data: bytes.subarray(offsets[i], offsets[i + 1])}));
@@ -54,26 +61,32 @@ function createTourFrameReader(stream, fps, paint, onError) {
     } catch { if (!closed) onError(); }
     finally { busy = false; }
   }
-  function append(chunk) {
-    const length = Math.min(bytes.length - buffered, chunk.byteLength);
-    bytes.set(chunk.subarray(0, length), buffered);
-    buffered += length;
-    render();
-  }
   return {
-    buffered(index) { return !closed && buffered >= offsets[index + 1]; },
-    async read(response) {
+    buffered,
+    async read(response, part = 0, signal) {
+      const start = startOf(part);
+      const end = offsets[Math.min((part + 1) * group, stream.sizes.length)];
+      let cursor = start;
+      function append(chunk) {
+        if (closed || signal?.aborted) return;
+        // A resumed fetch can replay a prefix. Never move the decoder backwards.
+        const size = Math.min(chunk.byteLength, end - cursor);
+        bytes.set(chunk.subarray(0, size), cursor);
+        cursor += size;
+        received[part] = Math.max(received[part], cursor - start);
+        render();
+      }
       if (response.body?.getReader) {
         const reader = response.body.getReader();
         try {
-          while (!closed) {
+          while (!closed && !signal?.aborted) {
             const {value, done} = await reader.read();
             if (done || closed) break;
             append(value);
           }
         } finally { reader.releaseLock(); }
-      } else if (!closed) append(new Uint8Array(await response.arrayBuffer()));
-      if (!closed && buffered < bytes.length) throw new Error('Incomplete tour film');
+      } else append(new Uint8Array(await response.arrayBuffer()));
+      if (!closed && !signal?.aborted && cursor < end) throw new Error('Incomplete tour film');
     },
     seek(index) {
       if (index !== desired) direction = index > desired ? 1 : -1;
@@ -85,6 +98,61 @@ function createTourFrameReader(stream, fps, paint, onError) {
       if (decoder.state !== 'closed') decoder.close();
       releaseFrames();
     }
+  };
+}
+
+// Use the existing decoder for the entire path. Download the current group of
+// AVC samples immediately, and look one group ahead only near its boundary.
+function createGroupedReader(stream, fps, orientation, paint, onError) {
+  const decoder = createTourFrameReader(stream, fps, paint, onError);
+  const pending = new Map();
+  const group = stream.group, count = stream.sizes.length;
+  let previous = -1, closed = false;
+  function load(part, speculative) {
+    const last = Math.min(count, (part + 1) * group) - 1;
+    if (part < 0 || part * group >= count || pending.has(part) || decoder.buffered(last)) return;
+    const controller = new AbortController();
+    pending.set(part, controller);
+    const url = 'assets/tour-motion/' + orientation + '-' + part + '.bin?v=studio-1';
+    fetch(url, {signal:controller.signal, priority:speculative ? 'low' : 'auto'})
+      .then(response => {
+        if (closed || controller.signal.aborted) return;
+        if (!response.ok) throw Error('Motion section unavailable');
+        return decoder.read(response, part, controller.signal);
+      })
+      .catch(() => {
+        if (!closed && !controller.signal.aborted && (!speculative || Math.floor(previous / group) === part)) onError();
+      })
+      .finally(() => {
+        if (pending.get(part) === controller) pending.delete(part);
+      });
+  }
+  function cancelExcept(current, next) {
+    for (const [part, request] of pending) {
+      if (part === current || part === next) continue;
+      pending.delete(part);
+      request.abort();
+    }
+  }
+  return {
+    buffered:decoder.buffered,
+    seek(index) {
+      if (closed) return;
+      decoder.seek(index);
+      if (previous === index) return;
+      const direction = previous < 0 || index > previous ? 1 : -1;
+      previous = index;
+      const part = Math.floor(index / group);
+      const local = index % group;
+      const next = part + direction;
+      cancelExcept(part, next);
+      load(part, false);
+      if ((direction > 0 ? group - local <= 10 : local < 10) && decoder.buffered(index)) {
+        load(next, true);
+      }
+    },
+    suspend() { previous = -1; cancelExcept(); },
+    dispose() { closed = true; cancelExcept(); decoder.dispose(); }
   };
 }
 
@@ -128,37 +196,46 @@ function createTourVideoReader(fps, paint, onError) {
 // The inspection button must work even while the full coordinate index is in flight.
 // The asset test checks these camera anchors against the master tracks.
 const inspectionPose = {"portrait":{"w":420,"h":840,"p":{"air":[0.8314,0.6623,true],"liquid":[0.3879,0.5504,true],"sensors":[0.2843,0.6571,true]}},"wide":{"w":1100,"h":700,"p":{"air":[0.6973,0.724,true],"liquid":[0.4401,0.5184,true],"sensors":[0.3805,0.7103,true]}}};
-const stillUrl = (name, index) => 'assets/tour-v3/' + name + '-stop-' + index + '.webp';
+const stillUrl = (name, index) => 'assets/tour-v3/' + name + '-stop-' + index + '.webp?v=studio-1';
 const reducedData = () => navigator.connection?.saveData ||
   matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
-let inspectionImage;
+// Pick a light scrub preview from the page transfer itself. Hardware and
+// connection hints can be absent or stale. The stopped image remains full size.
+function limitedBandwidth() {
+  const page = globalThis.performance?.getEntriesByType?.('navigation')?.[0];
+  if (globalThis.navigator?.connection?.saveData ||
+      ['2g', 'slow-2g'].includes(globalThis.navigator?.connection?.effectiveType)) return true;
+  if (page?.transferSize > 300 && page.encodedBodySize && page.responseStart > 0) {
+    return page.encodedBodySize * .008 / Math.max(1, page.responseEnd - page.responseStart) < 4;
+  }
+  return globalThis.navigator?.connection?.downlink < 4;
+}
+const lightPreview = limitedBandwidth();
+const stripUrl = (name, index) => 'assets/tour-v3/' + name +
+  (lightPreview ? '-light-' : '-strip-') + index + '.webp?v=studio-1';
+let inspectionImage, openingStrip;
 window.addEventListener('DOMContentLoaded', () => {
   if (reducedData() || document.hidden || (location.hash && location.hash !== '#journey')) return;
   const stage = document.getElementById('stage');
   if (!stage) return;
-  const image = new Image();
-  image.fetchPriority = 'low';
-  image.onerror = () => { if (inspectionImage === image) inspectionImage = null; };
-  image.src = stillUrl(stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide', 105);
-  inspectionImage = image;
-}, {once: true});
-
-// After the hero, warm only the opening strip. The film and model remain lazy.
-const stripUrl = (name, index) => 'assets/tour-v3/' + name + '-strip-' + index + '.webp';
-let openingStrip;
-window.addEventListener('load', () => {
-  const warm = () => {
-    if (window.scrollY || document.hidden || reducedData() || document.querySelector('.tour-film')) return;
-    const stage = document.getElementById('stage');
-    if (!stage) return;
+  const name = stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide';
+  function warmInspection() {
+    if (document.hidden || window.scrollY || document.querySelector('.tour-film')) return;
     const image = new Image();
     image.fetchPriority = 'low';
-    image.onerror = () => { if (openingStrip === image) openingStrip = null; };
-    image.src = stripUrl(stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide', 0);
-    openingStrip = image;
-  };
-  if (window.requestIdleCallback) window.requestIdleCallback(warm, {timeout: 900});
-  else setTimeout(warm, 100);
+    image.onerror = () => { if (inspectionImage === image) inspectionImage = null; };
+    image.src = stillUrl(name, 105);
+    inspectionImage = image;
+  }
+  // The user can start scrolling before window.load. Give the opening preview
+  // first use of constrained bandwidth and defer speculative inspection.
+  const image = new Image();
+  image.fetchPriority = lightPreview ? 'auto' : 'low';
+  image.onerror = () => { if (openingStrip === image) openingStrip = null; };
+  if (lightPreview) image.onload = () => setTimeout(warmInspection, 350);
+  image.src = stripUrl(name, 0);
+  openingStrip = image;
+  if (!lightPreview) warmInspection();
 }, {once: true});
 
 window.createAegisTour = function (stage, onFrame, onError) {
@@ -185,6 +262,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const lastTile = 95, columns = 4, tilesPerStrip = 12;
   const strips = new Map();
   let orientation, coords, track, reader, download, still, stillTimer, previousStill;
+  let detailUnavailable = false;
   let target = 0, tile = -1, detailedFrame = -1, presented = -1, cover = false;
   let active = true, suspended = false, surfaceShown, fit;
   let filmFailed, previewFailed, highDefinition, needsHD, unavailableHD;
@@ -264,17 +342,22 @@ window.createAegisTour = function (stage, onFrame, onError) {
     // When bandwidth is scarce, give the next preview exclusive access during a fling.
     // A cached preview has no transfer timing. Prefer HD for high-density
     // displays unless a measured link or an explicit preference calls for compact.
-    const fast = !saveData && (speed ?? navigator.connection?.downlink ?? 10) >= 6;
+    const constrained = ['slow-2g', '2g'].includes(globalThis.navigator?.connection?.effectiveType);
+    const fast = !saveData && !constrained && !lightPreview && (speed ?? navigator.connection?.downlink ?? 10) >= 4;
     if (!manualQuality && !previewFailed && !fast && !settled) return;
     highDefinition = needsHD && !unavailableHD && (manualQuality ? preferHD : fast);
-    const stream = track.streams[highDefinition ? 'hd' : 'compact'];
+    const grouped = highDefinition && track.detail && !detailUnavailable && typeof VideoDecoder === 'function';
+    const stream = grouped ? track.detail : track.streams[highDefinition ? 'hd' : 'compact'];
     const request = new AbortController();
     download = request;
 
     function failFilm() {
       if (!active || request !== download) return;
       stopFilm();
-      if (highDefinition) {
+      if (grouped) {
+        detailUnavailable = true;
+        startFilm();
+      } else if (highDefinition) {
         unavailableHD = true;
         preferHD = false;
         startFilm();
@@ -298,11 +381,17 @@ window.createAegisTour = function (stage, onFrame, onError) {
 
     try {
       if (!detailContext) throw new Error('Canvas unavailable');
+      if (grouped) {
+        reader = createGroupedReader(stream, track.fps, orientation, paint, failFilm);
+        reader.seek(targetFrame());
+        updateQuality();
+        return;
+      }
       try {
         reader = createTourFrameReader(stream, track.fps, paint, failFilm);
       } catch { reader = createTourVideoReader(track.fps, paint, failFilm); }
       const current = reader;
-      const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4?v=detail-1';
+      const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4?v=studio-1';
       fetch(url, {signal:request.signal, priority:'low'}).then(response => {
         if (request !== download) return;
         if (!response.ok) throw new Error('Tour film unavailable');
@@ -320,11 +409,10 @@ window.createAegisTour = function (stage, onFrame, onError) {
     if (image === openingStrip) openingStrip = null;
     const entry = {image, ready:false};
     strips.set(index, entry);
-    // Keep one strip for reversals and look two ahead on slow links.
-    // Four decoded preview strips occupy at most 58 MiB.
+    // Use the smaller strips to look one group further ahead on slower links.
     for (const [key, item] of strips) {
       const offset = (key - stripAt()) * direction;
-      if (offset >= -1 && offset <= 2) continue;
+      if (offset >= -1 && offset <= (lightPreview ? 2 : 1)) continue;
       strips.delete(key);
       item.image.removeAttribute('src');
     }
@@ -333,8 +421,9 @@ window.createAegisTour = function (stage, onFrame, onError) {
     image.decode().then(() => {
       if (!active || strips.get(index) !== entry) return;
       const timing = performance.getEntriesByName(image.src, 'resource').at(-1);
-      if (timing?.transferSize > 300 && timing.responseEnd > timing.requestStart) {
-        const mbps = timing.encodedBodySize * .008 / (timing.responseEnd - timing.requestStart);
+      // TTFB on a small uncached image is a poor estimate of movie throughput.
+      if (timing?.transferSize > 300 && timing.responseStart > 0 && timing.encodedBodySize) {
+        const mbps = timing.encodedBodySize * .008 / Math.max(1, timing.responseEnd - timing.responseStart);
         speed = speed === undefined ? mbps : .6 * speed + .4 * mbps;
       }
       entry.ready = true;
@@ -402,11 +491,12 @@ window.createAegisTour = function (stage, onFrame, onError) {
     track = null;
     lastFrame = tile = presented = -1;
     moving = filmFailed = previewFailed = unavailableHD = settled = false;
+    detailUnavailable = false;
     speed = undefined;
     clearTimeout(filmTimer);
     const request = new AbortController();
     coords = request;
-    fetch('assets/tour-' + name + '.json?v=detail-1', {signal:request.signal})
+    fetch('assets/tour-' + name + '.json?v=studio-1', {signal:request.signal})
       .then(response => {
         if (!response.ok) throw new Error('Tour index unavailable');
         return response.json();
@@ -472,11 +562,14 @@ window.createAegisTour = function (stage, onFrame, onError) {
       // Keep the film in motion. Fetch only the final position after a pause,
       // and invalidate a stale decode before it can replace the current pose.
       if (still && !still.ready && index !== still.index) cancelStill(true);
-      if (!moving) requestStill(index);
+      if (!moving) {
+        reader?.suspend?.();
+        requestStill(index);
+      }
       else if (index !== still?.index && (!saveData || index === inspectionFrame)) {
         stillTimer = setTimeout(() => {
           if (active && !suspended && index === targetFrame()) requestStill(index);
-        }, 150);
+        }, 125);
       }
       lastFrame = index;
     }
@@ -488,7 +581,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
         // as soon as the film has enough data for random access.
         if (!saveData && !settled && !previewFailed && (current !== 0 || strips.get(current)?.ready)) {
           requestStrip(current + direction, true);
-          if (speed < 6 && strips.get(current)?.ready) requestStrip(current + direction * 2, true);
+          if (lightPreview && strips.get(current)?.ready) requestStrip(current + direction * 2, true);
         }
       }
       previewFailed = !previewContext || Boolean(strips.get(stripAt())?.failed);
@@ -506,6 +599,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   function suspend() {
     if (suspended) return;
     suspended = true;
+    reader?.suspend?.();
     lastFrame = -1;
     clearTimeout(stillTimer);
     clearTimeout(filmTimer);

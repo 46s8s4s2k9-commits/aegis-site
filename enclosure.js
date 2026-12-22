@@ -6,13 +6,13 @@
 'use strict';
 // AEGIS exterior. Geometry dimensions use the project's 6.10 × 2.90 × 2.45 enclosure.
 // This factory takes care of the model and camera. The surrounding page owns interaction.
-async function createAegisEnclosure(canvas) {
+async function createAegisEnclosure(canvas, capture = null) {
   if (!canvas || !canvas.getContext || typeof window.createAegisInterior !== 'function') return null;
   const compact = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
   const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
   let renderer;
   try {
-    const attributes = {alpha:true, antialias:true, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance'};
+    const attributes = {alpha:true, antialias:true, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:Boolean(capture), powerPreference:'high-performance'};
     const context = canvas.getContext('webgl2',attributes);
     if (!context) return null;
     renderer = new THREE.WebGLRenderer({canvas, context, ...attributes});
@@ -28,6 +28,7 @@ async function createAegisEnclosure(canvas) {
   let outdoorWorld;
   let environment,interior,inspection,keyLight,skyLight,fillLight,rimLight,contactMaterial,receiver,disposed=false;
   const scene = new THREE.Scene();
+  const present = capture?.createPass(THREE, renderer, scene) ?? (view => renderer.render(scene,view));
   const camera = new THREE.PerspectiveCamera(18,1,.50,70);
   const model = new THREE.Group();
   scene.add(model);
@@ -93,9 +94,9 @@ async function createAegisEnclosure(canvas) {
   const recess=mat(0x161c20,.07,.77);
   const light=new THREE.MeshBasicMaterial({color:0x67ddda,toneMapped:false});
   materials.add(light);
-  const frontSkin=coated(0xe7e9e8,.45,{vertexColors:true});
+  const frontSkin=coated(0xe7e9e8,.39,{vertexColors:true});
   const endCoat=coated(0xd9ddde,.51);
-  const endSkin=coated(0xe0e3e3,.48,{vertexColors:true});
+  const endSkin=coated(0xe0e3e3,.41,{vertexColors:true});
   const insideSkin=coated(0xcad1d2,.54,{vertexColors:true});
   const deckMetal=metal(0xbac2c4,.55,.55);
 
@@ -165,7 +166,7 @@ async function createAegisEnclosure(canvas) {
       const vertices=[],normals=[],colors=[],uv=[],indices=[];
       const levels=[[-.5,0],[-.487,0],[-.473,.5],[-.457,1],[.457,1],[.473,.5],[.487,0],[.5,0]];
       const pitch=w/ribs;
-      const depth=Math.min(.0039,pitch*.056);
+      const depth=Math.min(.0046,pitch*.071);
       // A dipped land between radiused shoulders; explicit tool-profile normals retain the fine folds at shallow angles.
       const profile=[[0,0,0],[.27,0,0],[.33,.06,.18],[.37,.39,.62],[.42,.91,.31],
         [.455,1,0],[.49,.89,-.34],[.54,.33,-.61],[.58,.04,-.15],[.65,0,0]];
@@ -178,12 +179,14 @@ async function createAegisEnclosure(canvas) {
         for(const [x,d,n] of xs){
           const u=x/w+.5;
           const bow=.0013*Math.sin((u+.12)*Math.PI*2)*Math.cos(y*Math.PI);
-          vertices.push(x,y*h,bow-d*depth*press);
-          const nx=n*press,ny=.006*Math.sin(y*Math.PI);
+          // Leave a flat printing area on the upper fascia for the supplied artwork.
+          const form = ribs===86 ? press*easeBetween(-2.36,-2.27,x) : press;
+          vertices.push(x,y*h,bow-d*depth*form);
+          const nx=n*1.22*form,ny=.006*Math.sin(y*Math.PI);
           const length=Math.hypot(nx,ny,1);
           normals.push(nx/length,ny/length,1/length);
           const foldedEdge=.024*Math.exp(-Math.min(u,1-u)*37);
-          const grade=.972+.042*y-.029*d*press-foldedEdge-.022*(Math.abs(y)>.48?1:0);
+          const grade=.972+.042*y-.076*d*form-foldedEdge-.022*(Math.abs(y)>.48?1:0);
           colors.push(grade,grade,grade);uv.push(u,y+.5);
         }
       }
@@ -435,12 +438,12 @@ async function createAegisEnclosure(canvas) {
     const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const phi=(x+.5)/w*2*Math.PI,elevation=((y+.5)/h-.5)*Math.PI;
-      const ceiling=.14+.44*Math.max(0,Math.sin(elevation));
+      const ceiling=.075+.39*Math.max(0,Math.sin(elevation));
       const left=Math.exp(-Math.pow(wrap(phi+1.08)/.33,4)-Math.pow((elevation-.47)/.68,4));
       const right=Math.exp(-Math.pow(wrap(phi-1.54)/.145,4)-Math.pow((elevation-.29)/.85,4));
       const top=Math.exp(-Math.pow(wrap(phi-.16)/1.20,4)-Math.pow((elevation-1.06)/.19,4));
       const floor=.12*Math.max(0,-Math.sin(elevation));
-      const value=ceiling+floor+2.7*left+1.65*right+2.9*top;
+      const value=ceiling+floor+3.2*left+1.85*right+3.4*top;
       const i=(y*w+x)*4;
       data[i]=half(value*1.007);data[i+1]=half(value);data[i+2]=half(value*1.003);data[i+3]=half(1);
     }
@@ -529,7 +532,7 @@ async function createAegisEnclosure(canvas) {
     model.traverse(node=>{if(node.isInstancedMesh)node.dispose();});
     scene.traverse(node=>{if(node.shadow)node.shadow.dispose();});
     for(const target of outdoorTargets)target.dispose();
-    environment?.dispose(); renderer.dispose();
+    present.dispose?.(); environment?.dispose(); renderer.dispose();
   }
   try {
     renderer.setClearColor(0x000000,0);
@@ -544,17 +547,17 @@ async function createAegisEnclosure(canvas) {
     await yieldTask();
     studioEnvironment(); groundShadow();
     await yieldTask();
-    skyLight=new THREE.HemisphereLight(0xf5f7f8,0xa6aaac,.92);scene.add(skyLight);
+    skyLight=new THREE.HemisphereLight(0xf5f7f8,0xa6aaac,.69);scene.add(skyLight);
     const sun=new THREE.DirectionalLight(0xfffcf8,2.92);
-    sun.position.set(-4.8,6.9,5.7);
+    sun.position.set(-6.0,6.9,5.15);
     sun.target.position.set(0,1.2,0);
-    const shadowSize = compact ? 1024 : 2048;
+    const shadowSize = capture ? 4096 : compact ? 1024 : 2048;
     keyLight=sun;
     sun.castShadow=true; sun.shadow.mapSize.set(shadowSize,shadowSize); sun.shadow.radius=2.2;
     Object.assign(sun.shadow.camera,{left:-4.9,right:4.9,top:4.0,bottom:-4.0,near:.1,far:17});
     sun.shadow.bias=-.00014; sun.shadow.normalBias=.005;
     scene.add(sun,sun.target);
-    const fill=new THREE.PointLight(0xf4f7f9,25,20,2);
+    const fill=new THREE.PointLight(0xf4f7f9,19,20,2);
     fillLight=fill;fill.position.set(4.8,4.1,3.8); scene.add(fill);
     const rim=new THREE.DirectionalLight(0xffffff,.92);
     rimLight=rim;rim.position.set(-3,5,-4); scene.add(rim);
@@ -640,7 +643,7 @@ async function createAegisEnclosure(canvas) {
     if(show){
       const focus=thermalFocus(progress),overview=easeBetween(.960,.995,progress);
       interior.update({air:easeBetween(.58,.69,progress)*(1-.92*easeBetween(.72,.78,progress))+.20*overview,
-        liquid:focus.liquid,sensors:focus.sensors,focus,progress,time});
+        liquid:capture?.hero ? 1 : focus.liquid,sensors:focus.sensors,focus,progress,time});
       // The reading-stage label travels with the probe on the enlarged middle rack.
       interior.anchors.sensors.set(-1.48,.50,.890).lerp(v(.735,1.57,.274),focus.sensors);
     }
@@ -909,7 +912,7 @@ async function createAegisEnclosure(canvas) {
   const readingCopy=document.getElementById('detailCopy'),readingStage=canvas.closest('.stage');
   const readingSamples=Array.from({length:32},()=>new THREE.Vector3());
   function frameReadingView(authoredDistance,weight=1,withPanels=false){
-    if(weight<=0)return authoredDistance;
+    if(capture?.hero || weight<=0)return authoredDistance;
     // The WebGL viewport is transformed by its parent. Fit the visible intersection in
     // page pixels, then convert it back to the camera's normalized projection space.
     const rect=canvas.getBoundingClientRect(),stageRect=readingStage?.getBoundingClientRect();
@@ -982,7 +985,7 @@ async function createAegisEnclosure(canvas) {
     [0xf3ddc6,0xb28b60,0xffd7a7,0xf3e7d7,0xffdbab],
     [0xb1c3d1,0x697680,0xd9e8f3,0xb9ccdf,0xb1cada]
   ].map(profile=>profile.map(color=>new THREE.Color(color)));
-  const studioSun=v(-4.8,6.9,5.7),outdoorSun=v(-7.2,5.8,3.4);
+  const studioSun=v(-6.0,6.9,5.15),outdoorSun=v(-7.2,5.8,3.4);
   // Prefilter the outdoor reflections once per site. During a weather transition only the
   // small radiance atlas is blended, keeping the material shaders and the camera unchanged.
   let weatherMaps=null;
@@ -1131,8 +1134,8 @@ async function createAegisEnclosure(canvas) {
     }
     const mix=(base,dry,wet)=>THREE.MathUtils.lerp(base,THREE.MathUtils.lerp(dry,wet,coast),weight);
     tint(skyLight.color,0);tint(skyLight.groundColor,1);tint(keyLight.color,2);tint(fillLight.color,3);tint(rimLight.color,4);
-    skyLight.intensity=mix(.92,.48,.65);keyLight.intensity=mix(2.92,3.65,1.55);
-    fillLight.intensity=mix(25,4,5);rimLight.intensity=mix(.92,.36,.28);
+    skyLight.intensity=mix(.69,.48,.65);keyLight.intensity=mix(2.92,3.65,1.55);
+    fillLight.intensity=mix(19,4,5);rimLight.intensity=mix(.92,.36,.28);
     scene.environmentIntensity=mix(.80,.56,.70);renderer.toneMappingExposure=mix(1.09,1.00,.96);
     keyLight.shadow.radius=mix(2.2,3.6,5.6);
     if(weight!==weatherWeight){
@@ -1320,7 +1323,7 @@ async function createAegisEnclosure(canvas) {
     const initialDistance=frameReadingView(orbitFit+Math.max(0,explodedDistance-orbitFit)*.88*lifting,arrival<1?1:0,true);
     if(!deployed){
       camera.position.copy(forward).multiplyScalar(initialDistance).add(center);camera.lookAt(center);
-      renderer.render(scene,camera);deployment=null;return;
+      present(camera);deployment=null;return;
     }
     const tall=window.matchMedia('(orientation: portrait)').matches;
     const aspect=camera.aspect,halfHeight=Math.tan(camera.fov*radians*.5),halfWidth=halfHeight*aspect;
@@ -1352,7 +1355,7 @@ async function createAegisEnclosure(canvas) {
     if(shadowPose!==cacheKey)renderer.shadowMap.needsUpdate=true;
     shadowPose=cacheKey;
     outdoorWorld?.update({weight:arrival,coast,time,camera:activeView,wideCamera:view,detail});
-    renderer.render(scene,activeView);
+    present(activeView);
     const actualHorizon=.5+.5*view.projectionMatrix.elements[9]-.5*Math.tan(THREE.MathUtils.lerp(initialPitch,finalPitch,arrival))/halfHeight;
     const optics=cameraOptics(view,activeView,detail,actualHorizon,tall);
     deployment=projectDeployment(activeView,t,variant,name,opening,coast,actualHorizon,detail,optics);
@@ -1381,9 +1384,9 @@ async function createAegisEnclosure(canvas) {
     }
     // Include the CSS zoom in the sampling rate. Limit the antialiased buffer on
     // larger screens and keep a small amount of supersampling at 1x density.
-    const pixelBudget = compact ? 2800000 : 6000000;
-    const sampling = Math.max(1.5, (window.devicePixelRatio || 1) * 1.1);
-    const ratio = Math.min(sampling, compact ? 3.3 : 3,
+    const pixelBudget = compact ? 3350000 : 7500000;
+    const sampling = Math.max(2, (window.devicePixelRatio || 1) * 1.4);
+    const ratio = capture ? capture.scale * (progress <= 1.30 && !capture.hero ? 1.15 : 1) : Math.min(sampling, compact ? 3.9 : 3.5,
       Math.sqrt(pixelBudget / (w*h))) * resolutionScale;
     if(w!==width || h!==height || ratio!==pixelRatio) {
       renderer.setPixelRatio(ratio); renderer.setSize(w,h,false);
@@ -1416,7 +1419,7 @@ async function createAegisEnclosure(canvas) {
     camera.position.copy(forward).multiplyScalar(distance).add(center);
     camera.lookAt(center);
     inspection.update(t);
-    renderer.render(scene,camera);
+    present(camera);
     return true;
   }
   try {

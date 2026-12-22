@@ -49,7 +49,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const el = (id) => document.getElementById(id);
   const canvas = el('enclosure');
   const poster = el('poster');
-  const exteriorPoster = poster.getAttribute('src');
+  let exteriorPoster = poster.getAttribute('src');
+  let loadingExterior = false;
+  // The inline hero is already denser than a phone display. Decode the studio
+  // master offscreen on larger layouts and keep the first paint until it is ready.
+  function refineExterior() {
+    if (loadingExterior || document.hidden || !enabled || progress > 0 || window.scrollY > 0 ||
+        stage.clientWidth < 760 || navigator.connection?.saveData ||
+        matchMedia('(prefers-reduced-data: reduce)').matches ||
+        ['slow-2g', '2g'].includes(navigator.connection?.effectiveType)) return;
+    loadingExterior = true;
+    const master = new Image();
+    master.fetchPriority = 'low';
+    master.src = 'assets/enclosure-large.webp?v=studio-1';
+    master.decode().then(() => {
+      const showingExterior = poster.getAttribute('src') === exteriorPoster;
+      exteriorPoster = master.src;
+      if (showingExterior && enabled && !fallbackActive && progress === 0) poster.src = exteriorPoster;
+    }).catch(() => { loadingExterior = false; });
+  }
+  window.addEventListener('load', refineExterior, {once:true});
+  window.addEventListener('resize', refineExterior, {passive:true});
+  document.addEventListener('visibilitychange', refineExterior);
   const openingCopy = el('openingCopy');
   const stillIntro = el('stillIntro');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -283,7 +304,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function updateStaticPoster() {
     const key=staticVariant==='pro'?'pro':'max',detail=staticView==='wide'?'':staticView+'-';
-    poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=detail-1`;
+    poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=studio-1`;
     const model = staticVariant === 'pro' ? 'AEGIS Pro' : 'AEGIS Pro Max';
     poster.alt = model + ' ' + words[lang].stills[staticView];
   }
@@ -456,6 +477,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const orbitMoving = orbit.yaw !== desiredOrbit.yaw || orbit.pitch !== desiredOrbit.pitch;
     const animateSystems = progress > .58 && progress <= 5.40 && !motion.matches;
     const viewChanged = progress !== lastRenderProgress || orbitMoving;
+    if (progress === 0 && storyProgress > 0) refineExterior();
     if (progress !== storyProgress) updateStory();
     if (!renderer) {
       if (progress > 0 || playing) startTour();
@@ -480,7 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAnnotations();
       }
       // The poster and captions follow native scroll even while the 3D files arrive.
-      const preview = progress < .36 ? exteriorPoster : 'assets/interior-poster.webp?v=detail-1';
+      const preview = progress < .36 ? exteriorPoster : 'assets/interior-poster.webp?v=studio-1';
       if (!ready && !tour?.waitingForStill() && poster.getAttribute('src') !== preview) {
         poster.src = preview;
         poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;
@@ -717,7 +739,7 @@ document.addEventListener('DOMContentLoaded', () => {
     modelScripts ||= Promise.all([
       loadScript('interior.js?v=perf-1'),
       loadScript('outdoor-world.js?v=perf-1'),
-      loadScript('enclosure.js?v=detail-1')
+      loadScript('enclosure.js?v=studio-1')
     ]);
     const needed = () => enabled && !motion.matches && !contextLost && focusModel && !tourFailed;
     loadingModel = modelScripts.then(async () => {

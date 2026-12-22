@@ -127,8 +127,8 @@ function createTourVideoReader(fps, paint, onError) {
 
 // The inspection button must work even while the full coordinate index is in flight.
 // The asset test checks these camera anchors against the master tracks.
-const inspectionPose = {"portrait":{"w":420,"h":840,"p":{"air":[0.8314,0.6623,true],"liquid":[0.3879,0.5504,true],"sensors":[0.2843,0.6571,true]}},"wide":{"w":1100,"h":700,"p":{"air":[0.6991,0.723,true],"liquid":[0.4395,0.5155,true],"sensors":[0.3794,0.7092,true]}}};
-const stillUrl = (name, index) => 'assets/tour-v2/' + name + '-stop-' + index + '.webp';
+const inspectionPose = {"portrait":{"w":420,"h":840,"p":{"air":[0.8314,0.6623,true],"liquid":[0.3879,0.5504,true],"sensors":[0.2843,0.6571,true]}},"wide":{"w":1100,"h":700,"p":{"air":[0.6973,0.724,true],"liquid":[0.4401,0.5184,true],"sensors":[0.3805,0.7103,true]}}};
+const stillUrl = (name, index) => 'assets/tour-v3/' + name + '-stop-' + index + '.webp';
 const reducedData = () => navigator.connection?.saveData ||
   matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
 let inspectionImage;
@@ -144,7 +144,7 @@ window.addEventListener('DOMContentLoaded', () => {
 }, {once: true});
 
 // After the hero, warm only the opening strip. The film and model remain lazy.
-const stripUrl = (name, index) => 'assets/tour-v2/' + name + '-strip-' + index + '.webp';
+const stripUrl = (name, index) => 'assets/tour-v3/' + name + '-strip-' + index + '.webp';
 let openingStrip;
 window.addEventListener('load', () => {
   const warm = () => {
@@ -181,14 +181,14 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const overview = surface(), detail = surface();
   const previewContext = overview.getContext('2d', {alpha:false});
   const detailContext = detail.getContext('2d', {alpha:false});
-  const stops = [19, 39, 66, 88, 105, 141, 153, 165, 178, 223, 235, 247, 260, 287];
+  const inspectionFrame = 105;
   const lastTile = 95, columns = 4, tilesPerStrip = 12;
   const strips = new Map();
-  let orientation, coords, track, reader, download, still, stillTimer;
+  let orientation, coords, track, reader, download, still, stillTimer, previousStill;
   let target = 0, tile = -1, detailedFrame = -1, presented = -1, cover = false;
   let active = true, suspended = false, surfaceShown, fit;
   let filmFailed, previewFailed, highDefinition, needsHD, unavailableHD;
-  let preferHD = false, moving = false, firstFrame = -1, lastFrame = -1;
+  let preferHD = false, moving = false, lastFrame = -1;
   let lastWidth, lastHeight, lastDensity;
   let direction = 1, filmTimer, settled = false, speed, manualQuality = false;
   const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
@@ -198,6 +198,11 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const stripAt = () => Math.floor(previewTile() / tilesPerStrip);
 
   function show(surface, frame) {
+    if (previousStill && surface !== previousStill) {
+      previousStill.remove();
+      previousStill.removeAttribute('src');
+      previousStill = null;
+    }
     if (surfaceShown !== surface) {
       if (surfaceShown) surfaceShown.hidden = true;
       surface.hidden = false;
@@ -210,7 +215,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
 
   function display() {
     const index = targetFrame();
-    if (still?.ready && Math.abs(still.index - index) <= 1 && !(highDefinition && detailedFrame === index)) {
+    if (still?.ready && still.index === index) {
       return show(still.image, still.index);
     }
     const distance = Math.abs(detailedFrame - index);
@@ -257,7 +262,9 @@ window.createAegisTour = function (stage, onFrame, onError) {
     if (!active || suspended || !track || reader || filmFailed || !moving) return;
     if (!manualQuality && !strips.get(stripAt())?.ready && !previewFailed) return;
     // When bandwidth is scarce, give the next preview exclusive access during a fling.
-    const fast = speed >= 6 && !saveData;
+    // A cached preview has no transfer timing. Prefer HD for high-density
+    // displays unless a measured link or an explicit preference calls for compact.
+    const fast = !saveData && (speed ?? navigator.connection?.downlink ?? 10) >= 6;
     if (!manualQuality && !previewFailed && !fast && !settled) return;
     highDefinition = needsHD && !unavailableHD && (manualQuality ? preferHD : fast);
     const stream = track.streams[highDefinition ? 'hd' : 'compact'];
@@ -295,7 +302,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
         reader = createTourFrameReader(stream, track.fps, paint, failFilm);
       } catch { reader = createTourVideoReader(track.fps, paint, failFilm); }
       const current = reader;
-      const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4';
+      const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4?v=detail-1';
       fetch(url, {signal:request.signal, priority:'low'}).then(response => {
         if (request !== download) return;
         if (!response.ok) throw new Error('Tour film unavailable');
@@ -314,7 +321,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     const entry = {image, ready:false};
     strips.set(index, entry);
     // Keep one strip for reversals and look two ahead on slow links.
-    // Even at portrait density this bounds the decoded preview window to 29 MiB.
+    // Four decoded preview strips occupy at most 58 MiB.
     for (const [key, item] of strips) {
       const offset = (key - stripAt()) * direction;
       if (offset >= -1 && offset <= 2) continue;
@@ -339,8 +346,18 @@ window.createAegisTour = function (stage, onFrame, onError) {
     });
   }
 
-  function cancelStill() {
+  function cancelStill(keepVisible = false) {
     clearTimeout(stillTimer);
+    if (keepVisible && surfaceShown === still?.image && still?.ready) {
+      previousStill = still.image;
+      still = null;
+    }
+    if (!keepVisible && previousStill) {
+      if (surfaceShown === previousStill) surfaceShown = null;
+      previousStill.remove();
+      previousStill.removeAttribute('src');
+      previousStill = null;
+    }
     if (still) {
       if (surfaceShown === still.image) surfaceShown = null;
       still.image.remove();
@@ -350,8 +367,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
   }
 
   function requestStill(index) {
-    if (still?.index === index) return;
-    cancelStill();
+    if (still?.index === index && !still.failed) return;
+    cancelStill(true);
     const url = stillUrl(orientation, index);
     const image = inspectionImage?.getAttribute('src') === url ? inspectionImage : new Image();
     if (image === inspectionImage) inspectionImage = null;
@@ -383,13 +400,13 @@ window.createAegisTour = function (stage, onFrame, onError) {
     strips.clear();
     orientation = name;
     track = null;
-    firstFrame = lastFrame = tile = presented = -1;
+    lastFrame = tile = presented = -1;
     moving = filmFailed = previewFailed = unavailableHD = settled = false;
     speed = undefined;
     clearTimeout(filmTimer);
     const request = new AbortController();
     coords = request;
-    fetch('assets/tour-' + name + '.json?v=frame-recovery-1', {signal:request.signal})
+    fetch('assets/tour-' + name + '.json?v=detail-1', {signal:request.signal})
       .then(response => {
         if (!response.ok) throw new Error('Tour index unavailable');
         return response.json();
@@ -415,7 +432,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     onFrame();
   });
 
-  function draw(fraction) {
+  function draw(fraction, directSeek = false) {
     suspended = false;
     target = Math.max(0, Math.min(1, fraction));
     const w = stage.clientWidth, h = stage.clientHeight, density = window.devicePixelRatio || 1;
@@ -425,22 +442,23 @@ window.createAegisTour = function (stage, onFrame, onError) {
       lastDensity = density;
       const name = w < h ? 'portrait' : 'wide';
       const [width, height] = name === 'portrait' ? [420, 840] : [1100, 700];
-      needsHD = Math.max(w / width, h / height) * density > 1.05;
-      if (orientation !== name) loadOrientation(name);
+      needsHD = Math.max(w / width, h / height) * density >= 1;
+      if (orientation !== name) {
+        directSeek ||= Boolean(orientation);
+        loadOrientation(name);
+      }
     }
     const aspect = orientation === 'portrait' ? .5 : 11 / 7;
     const relativeAspect = w / h / aspect;
     cover = stage.classList.contains('deployed') || (relativeAspect > .82 && relativeAspect < 1.22);
     fit = cover ? 'cover' : 'contain';
     const index = targetFrame();
-    const stop = stops.find(n => Math.abs(n - index) <= 1);
-    if (firstFrame < 0) {
-      firstFrame = index;
-      // A direct jump to inspection needs only a sharp still and the coordinates.
-      if (stop !== undefined) requestStill(stop);
-      else moving = true;
-    }
-    if (index !== lastFrame) {
+    const directInspection = index === inspectionFrame &&
+      (lastFrame < 0 || Math.abs(lastFrame - index) >= 10);
+    if (index !== lastFrame || directSeek) {
+      // A chapter link or rotation already has a destination. Avoid queuing
+      // multiple strips and a movie ahead of the one requested image.
+      moving = !(directSeek || directInspection);
       clearTimeout(stillTimer);
       direction = Math.sign(index - lastFrame);
       if (!reader && !filmFailed) {
@@ -451,14 +469,14 @@ window.createAegisTour = function (stage, onFrame, onError) {
           if (!suspended && active && moving) startFilm();
         }, 240);
       }
-      if (Math.abs(index - firstFrame) > 1 || stop !== still?.index) moving = true;
-      if (still && !still.ready && stop !== still.index) cancelStill();
-      if (moving && stop !== undefined && stop !== still?.index) {
-        const jump = Math.abs(index - lastFrame) >= 10;
-        if (jump) requestStill(stop);
-        else stillTimer = setTimeout(() => {
-          if (active && !suspended && (!highDefinition || Math.abs(detailedFrame - stop) > 1)) requestStill(stop);
-        }, 120);
+      // Keep the film in motion. Fetch only the final position after a pause,
+      // and invalidate a stale decode before it can replace the current pose.
+      if (still && !still.ready && index !== still.index) cancelStill(true);
+      if (!moving) requestStill(index);
+      else if (index !== still?.index && (!saveData || index === inspectionFrame)) {
+        stillTimer = setTimeout(() => {
+          if (active && !suspended && index === targetFrame()) requestStill(index);
+        }, 150);
       }
       lastFrame = index;
     }
@@ -474,13 +492,14 @@ window.createAegisTour = function (stage, onFrame, onError) {
         }
       }
       previewFailed = !previewContext || Boolean(strips.get(stripAt())?.failed);
-      if (previewFailed && filmFailed && !(still?.ready && stop === still.index)) {
+      if (previewFailed && filmFailed && !(still?.ready && index === still.index)) {
         queueMicrotask(() => { if (active && !suspended && previewFailed && filmFailed) onError(); });
       }
       startFilm();
       reader?.seek(index);
     }
-    if (reader && quality.hidden && needsHD && !unavailableHD && (!highDefinition || preferHD)) updateQuality();
+    if (!moving) quality.hidden = true;
+    else if (reader && quality.hidden && needsHD && !unavailableHD && (!highDefinition || preferHD)) updateQuality();
     return display();
   }
 
@@ -512,7 +531,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   return {
     draw,
     suspend,
-    waitingForStill: () => !moving && Boolean(still) && !still.failed,
+    waitingForStill: () => !suspended && !moving && Boolean(still) && !still.failed,
     projectAnchors() {
       const points = state()?.p;
       if (!points) return null;

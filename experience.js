@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let playbackStart = 0;
   let playbackFrom = 0;
   let playbackScroll = 0;
-  let progress = 0;
+  let progress = 0, directSeek = false;
   let lastFrameTime = 0;
   let scrollDistance = 1, layoutWidth = 0, lastScrollFraction = 0;
   let lastRenderTime = -Infinity;
@@ -283,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function updateStaticPoster() {
     const key=staticVariant==='pro'?'pro':'max',detail=staticView==='wide'?'':staticView+'-';
-    poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=clarity-3`;
+    poster.src=`assets/deployment-${key}-${detail}${matchMedia('(orientation:portrait)').matches?'portrait':'poster'}.webp?v=detail-1`;
     const model = staticVariant === 'pro' ? 'AEGIS Pro' : 'AEGIS Pro Max';
     poster.alt = model + ' ' + words[lang].stills[staticView];
   }
@@ -461,7 +461,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (progress > 0 || playing) startTour();
       // Use the original, sharp hero when the visitor returns to the top.
       if (progress === 0) tour?.suspend();
-      const ready = progress > 0 && tour?.draw(travel(progress) / travel(END));
+      const ready = progress > 0 && tour?.draw(travel(progress) / travel(END), directSeek);
+      directSeek = false;
       const interactive = !playing && progress >= .96 && progress <= 1.03;
       if (inspectButton.hidden === interactive) inspectButton.hidden = !interactive;
       if (interactive) {
@@ -479,7 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAnnotations();
       }
       // The poster and captions follow native scroll even while the 3D files arrive.
-      const preview = progress < .36 ? exteriorPoster : 'assets/interior-poster.webp';
+      const preview = progress < .36 ? exteriorPoster : 'assets/interior-poster.webp?v=detail-1';
       if (!ready && !tour?.waitingForStill() && poster.getAttribute('src') !== preview) {
         poster.src = preview;
         poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;
@@ -646,6 +647,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       progress = sequence(p);
+      directSeek = progress > 0;
       lastRenderProgress = -1;
       clearOrbit();
       window.scrollTo({top: scrollAt(progress), behavior: 'auto'});
@@ -715,7 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
     modelScripts ||= Promise.all([
       loadScript('interior.js?v=perf-1'),
       loadScript('outdoor-world.js?v=perf-1'),
-      loadScript('enclosure.js?v=hd-tour-1')
+      loadScript('enclosure.js?v=detail-1')
     ]);
     const needed = () => enabled && !motion.matches && !contextLost && focusModel && !tourFailed;
     loadingModel = modelScripts.then(async () => {

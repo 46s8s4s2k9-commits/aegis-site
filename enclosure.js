@@ -12,7 +12,7 @@ async function createAegisEnclosure(canvas) {
   const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
   let renderer;
   try {
-    const attributes = {alpha:true, antialias:!compact || (window.devicePixelRatio || 1) < 1.5, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance'};
+    const attributes = {alpha:true, antialias:true, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false, powerPreference:'high-performance'};
     const context = canvas.getContext('webgl2',attributes);
     if (!context) return null;
     renderer = new THREE.WebGLRenderer({canvas, context, ...attributes});
@@ -405,12 +405,22 @@ async function createAegisEnclosure(canvas) {
 
   function addWordmark() {
     // Use the same supplied trademark on the enclosure and website.
-    const map = new THREE.TextureLoader().load('assets/brand-lockup.svg');
+    // The SVG only has a viewBox. Give its texture a real pixel buffer for WebGL.
+    const label = document.createElement('canvas');
+    label.width = 560;
+    label.height = 435;
+    const map = new THREE.CanvasTexture(label);
+    const artwork = new Image();
+    artwork.onload = () => {
+      label.getContext('2d').drawImage(artwork, 0, 0, label.width, label.height);
+      map.needsUpdate = true;
+    };
+    artwork.src = 'assets/brand-lockup.svg';
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     textures.add(map);
     const print = mat(0xffffff, .08, .55, {map, transparent:true, depthWrite:false});
-    part(geometry('mark', () => new THREE.PlaneGeometry(.42, .326)), print, -2.53, 2.47, 1.245);
+    part(geometry('mark', () => new THREE.PlaneGeometry(.35, .272)), print, -2.58, 2.54, 1.245);
   }
   assembly=frontFace;
   addWordmark();
@@ -538,7 +548,7 @@ async function createAegisEnclosure(canvas) {
     const sun=new THREE.DirectionalLight(0xfffcf8,2.92);
     sun.position.set(-4.8,6.9,5.7);
     sun.target.position.set(0,1.2,0);
-    const shadowSize = compact ? 512 : 1024;
+    const shadowSize = compact ? 1024 : 2048;
     keyLight=sun;
     sun.castShadow=true; sun.shadow.mapSize.set(shadowSize,shadowSize); sun.shadow.radius=2.2;
     Object.assign(sun.shadow.camera,{left:-4.9,right:4.9,top:4.0,bottom:-4.0,near:.1,far:17});
@@ -1363,14 +1373,17 @@ async function createAegisEnclosure(canvas) {
     slowFrames = continuous && interval > 48 ? slowFrames + 1 : 0;
     fastFrames = continuous && interval < 38 ? fastFrames + 1 : 0;
     if (slowFrames >= 8) {
-      resolutionScale = Math.max(.65, resolutionScale - .175);
+      resolutionScale = Math.max(.80, resolutionScale - .10);
       slowFrames = 0;
     } else if (fastFrames >= 150) {
-      resolutionScale = Math.min(1, resolutionScale + .175);
+      resolutionScale = Math.min(1, resolutionScale + .10);
       fastFrames = 0;
     }
-    const pixelBudget = compact ? 1500000 : 3200000;
-    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 2.5 : 2,
+    // Include the CSS zoom in the sampling rate. Limit the antialiased buffer on
+    // larger screens and keep a small amount of supersampling at 1x density.
+    const pixelBudget = compact ? 2800000 : 6000000;
+    const sampling = Math.max(1.5, (window.devicePixelRatio || 1) * 1.1);
+    const ratio = Math.min(sampling, compact ? 3.3 : 3,
       Math.sqrt(pixelBudget / (w*h))) * resolutionScale;
     if(w!==width || h!==height || ratio!==pixelRatio) {
       renderer.setPixelRatio(ratio); renderer.setSize(w,h,false);

@@ -35,8 +35,8 @@ function createTourFrameReader(stream, fps, paint, onError) {
         if (!frames.has(target)) {
           const first = target - target % stream.keyInterval;
           releaseFrames();
-          keepFrom = direction < 0 ? Math.max(first, target - 2) : target;
-          keepTo = direction < 0 ? target : Math.min(target + 2, first + stream.keyInterval - 1, stream.sizes.length - 1);
+          keepFrom = Math.max(first, target - (direction < 0 ? 3 : 1));
+          keepTo = Math.min(target + (direction < 0 ? 1 : 3), first + stream.keyInterval - 1, stream.sizes.length - 1);
           while (buffered < offsets[keepTo + 1]) keepTo--;
           for (let i = first; i <= keepTo; i++) {
             decoder.decode(new EncodedVideoChunk({type: i === first ? 'key' : 'delta',
@@ -61,6 +61,7 @@ function createTourFrameReader(stream, fps, paint, onError) {
     render();
   }
   return {
+    buffered(index) { return !closed && buffered >= offsets[index + 1]; },
     async read(response) {
       if (response.body?.getReader) {
         const reader = response.body.getReader();
@@ -106,6 +107,7 @@ function createTourVideoReader(fps, paint, onError) {
   video.onloadeddata = video.onseeked = seek;
   video.onerror = onError;
   return {
+    buffered() { return !closed && video.readyState >= 2; },
     async read(response) {
       const blob = await response.blob();
       if (closed) return;
@@ -123,9 +125,35 @@ function createTourVideoReader(fps, paint, onError) {
   };
 }
 
+// Warm only the first strip after the hero. The film and model remain lazy.
+const stripUrl = (name, index) => 'assets/tour-v2/' + name + '-strip-' + index + '.webp';
+let openingStrip;
+window.addEventListener('load', () => {
+  const warm = () => {
+    if (window.scrollY || document.hidden || navigator.connection?.saveData ||
+        matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches ||
+        document.querySelector('.tour-film')) return;
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    const image = new Image();
+    image.fetchPriority = 'low';
+    image.onerror = () => { if (openingStrip === image) openingStrip = null; };
+    image.src = stripUrl(stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide', 0);
+    openingStrip = image;
+  };
+  if (window.requestIdleCallback) window.requestIdleCallback(warm, {timeout: 900});
+  else setTimeout(warm, 100);
+}, {once: true});
+
 window.createAegisTour = function (stage, onFrame, onError) {
   const product = document.getElementById('product');
-  function makeSurface() {
+  const quality = document.createElement('button');
+  quality.type = 'button';
+  quality.className = 'inspect-model tour-quality';
+  quality.hidden = true;
+  stage.append(quality);
+
+  function surface() {
     const canvas = document.createElement('canvas');
     canvas.className = 'tour-film';
     canvas.hidden = true;
@@ -133,185 +161,322 @@ window.createAegisTour = function (stage, onFrame, onError) {
     stage.insertBefore(canvas, product);
     return canvas;
   }
-  const overview = makeSurface(), detail = makeSurface();
+
+  const overview = surface(), detail = surface();
   const previewContext = overview.getContext('2d', {alpha:false});
   const detailContext = detail.getContext('2d', {alpha:false});
-  const columns = 12, rows = 8, lastTile = columns * rows - 1;
-  const quality = document.createElement('button');
-  quality.type = 'button';
-  quality.className = 'inspect-model tour-quality';
-  quality.hidden = true;
-  stage.append(quality);
+  const stops = [19, 39, 66, 88, 105, 141, 153, 165, 178, 223, 235, 247, 260, 287];
+  const lastTile = 95, columns = 4, tilesPerStrip = 12;
+  const strips = new Map();
+  let orientation, coords, track, reader, download, still, stillTimer;
+  let target = 0, tile = -1, detailedFrame = -1, presented = -1, cover = false;
+  let active = true, suspended = false, surfaceShown, fit;
+  let filmFailed, previewFailed, highDefinition, needsHD, unavailableHD;
+  let preferHD = false, moving = false, firstFrame = -1, lastFrame = -1;
+  let lastWidth, lastHeight, lastDensity;
+  let direction = 1, filmTimer, settled = false, speed, manualQuality = false;
+  const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
+  const frameCount = () => track?.frames.length ?? 288;
+  const targetFrame = () => Math.round(target * (frameCount() - 1));
+  const previewTile = () => Math.round(target * lastTile);
+  const stripAt = () => Math.floor(previewTile() / tilesPerStrip);
 
-  let orientation = '', track = null, sheet = null, sheetReady = false;
-  let tile = -1, detailedFrame = -1, presented = -1, target = 0;
-  let reader = null, download = null, coords = null, cover = false, active = true;
-  let preferHD = false, highDefinition = false, overviewFailed = false, filmFailed = false;
-  let lastWidth = 0, lastHeight = 0, lastDensity = 0;
-  const unavailableHD = new Set();
+  function show(surface, frame) {
+    if (surfaceShown !== surface) {
+      if (surfaceShown) surfaceShown.hidden = true;
+      surface.hidden = false;
+      surfaceShown = surface;
+    }
+    if (surface.style.objectFit !== fit) surface.style.objectFit = fit;
+    presented = frame;
+    return true;
+  }
 
-  function targetFrame() { return Math.round(target * (track.frames.length - 1)); }
   function display() {
-    if (track && detailedFrame >= 0 && Math.abs(detailedFrame - targetFrame()) <= 1) {
-      presented = detailedFrame;
-      detail.hidden = false;
-      overview.hidden = true;
-    } else if (sheetReady) {
-      const next = Math.round(target * lastTile);
-      if (next !== tile) {
-        const w = overview.width, h = overview.height;
-        previewContext.drawImage(sheet, (next % columns) * w, Math.floor(next / columns) * h, w, h, 0, 0, w, h);
+    const index = targetFrame();
+    if (still?.ready && Math.abs(still.index - index) <= 1 && !(highDefinition && detailedFrame === index)) {
+      return show(still.image, still.index);
+    }
+    const distance = Math.abs(detailedFrame - index);
+    // Keep the decoded image through brief seek gaps instead of flashing a tile.
+    if (detailedFrame >= 0 && (distance <= 1 || (surfaceShown === detail && distance <= 3))) {
+      return show(detail, detailedFrame);
+    }
+    const next = previewTile();
+    const strip = strips.get(stripAt());
+    if (strip?.ready && previewContext) {
+      if (tile !== next) {
+        const {image} = strip;
+        const w = image.naturalWidth / columns;
+        const h = image.naturalHeight / (tilesPerStrip / columns);
+        if (overview.width !== w || overview.height !== h) {
+          overview.width = w;
+          overview.height = h;
+        }
+        const local = next % tilesPerStrip;
+        previewContext.drawImage(image, (local % columns) * w, Math.floor(local / columns) * h, w, h, 0, 0, w, h);
         tile = next;
       }
-      presented = track ? Math.round(tile * (track.frames.length - 1) / lastTile) : -1;
-      overview.hidden = false;
-      detail.hidden = true;
+      return show(overview, Math.round(tile * (frameCount() - 1) / lastTile));
     }
-    return !overview.hidden || !detail.hidden;
+    // Never clear the stage while the next camera angle is being decoded.
+    return Boolean(surfaceShown);
   }
+
   function stopFilm() {
     download?.abort();
     download = null;
     reader?.dispose();
     reader = null;
     detailedFrame = -1;
-    detail.hidden = true;
   }
-  function checkFailure() {
-    if (overviewFailed && filmFailed && active) onError();
+
+
+  function updateQuality() {
+    quality.hidden = suspended || !reader || !needsHD || unavailableHD || (highDefinition && !preferHD);
+    quality.textContent = preferHD ? 'Use less data' : 'View in HD';
   }
+
   function startFilm() {
-    if (!active || !track || reader || filmFailed || !(sheetReady || overviewFailed)) return;
+    if (!active || suspended || !track || reader || filmFailed || !moving) return;
+    if (!manualQuality && !strips.get(stripAt())?.ready && !previewFailed) return;
+    // When bandwidth is scarce, give the next preview exclusive access during a fling.
+    const fast = speed >= 6 && !saveData;
+    if (!manualQuality && !previewFailed && !fast && !settled) return;
+    highDefinition = needsHD && !unavailableHD && (manualQuality ? preferHD : fast);
+    const stream = track.streams[highDefinition ? 'hd' : 'compact'];
     const request = new AbortController();
     download = request;
-    const stream = track.streams[highDefinition ? 'hd' : 'compact'];
+
     function failFilm() {
       if (!active || request !== download) return;
       stopFilm();
       if (highDefinition) {
-        unavailableHD.add(orientation);
-        highDefinition = false;
-        quality.hidden = true;
+        unavailableHD = true;
+        preferHD = false;
         startFilm();
       } else {
         filmFailed = true;
-        checkFailure();
       }
+      updateQuality();
       if (active) onFrame();
     }
+
     function paint(index, image) {
       if (!active || request !== download || Math.abs(index - targetFrame()) > 1) return;
+      if (detail.width !== stream.width || detail.height !== stream.height) {
+        detail.width = stream.width;
+        detail.height = stream.height;
+      }
       detailContext.drawImage(image, 0, 0);
       detailedFrame = index;
-      display();
-      onFrame();
+      if (!suspended) onFrame();
     }
+
     try {
       if (!detailContext) throw new Error('Canvas unavailable');
-      detail.width = stream.width;
-      detail.height = stream.height;
       try {
         reader = createTourFrameReader(stream, track.fps, paint, failFilm);
       } catch { reader = createTourVideoReader(track.fps, paint, failFilm); }
       const current = reader;
       const url = 'assets/tour-' + orientation + (highDefinition ? '-hd' : '') + '.mp4';
-      fetch(url, {signal:request.signal}).then(response => {
+      fetch(url, {signal:request.signal, priority:'low'}).then(response => {
         if (request !== download) return;
         if (!response.ok) throw new Error('Tour film unavailable');
         return current.read(response);
       }).catch(failFilm);
       current.seek(targetFrame());
+      updateQuality();
     } catch { failFilm(); }
   }
+
+  function requestStrip(index, speculative = false) {
+    if (index < 0 || index > 7 || strips.has(index) || !active || suspended) return;
+    const url = stripUrl(orientation, index);
+    const image = openingStrip?.getAttribute('src') === url ? openingStrip : new Image();
+    if (image === openingStrip) openingStrip = null;
+    const entry = {image, ready:false};
+    strips.set(index, entry);
+    // Keep one strip for reversals and look two ahead on slow links.
+    // Even at portrait density this bounds the decoded preview window to 29 MiB.
+    for (const [key, item] of strips) {
+      const offset = (key - stripAt()) * direction;
+      if (offset >= -1 && offset <= 2) continue;
+      strips.delete(key);
+      item.image.removeAttribute('src');
+    }
+    image.fetchPriority = speculative ? 'low' : 'high';
+    if (!image.src) image.src = url;
+    image.decode().then(() => {
+      if (!active || strips.get(index) !== entry) return;
+      const timing = performance.getEntriesByName(image.src, 'resource').at(-1);
+      if (timing?.transferSize > 300 && timing.responseEnd > timing.requestStart) {
+        const mbps = timing.encodedBodySize * .008 / (timing.responseEnd - timing.requestStart);
+        speed = speed === undefined ? mbps : .6 * speed + .4 * mbps;
+      }
+      entry.ready = true;
+      if (!suspended && index === stripAt()) onFrame();
+    }).catch(() => {
+      if (!active || strips.get(index) !== entry) return;
+      entry.failed = true;
+      if (!suspended && index === stripAt()) onFrame();
+    });
+  }
+
+  function cancelStill() {
+    clearTimeout(stillTimer);
+    if (still) {
+      if (surfaceShown === still.image) surfaceShown = null;
+      still.image.remove();
+      still.image.removeAttribute('src');
+      still = null;
+    }
+  }
+
+  function requestStill(index) {
+    if (still?.index === index) return;
+    cancelStill();
+    const image = new Image();
+    const entry = {index, image, ready:false};
+    still = entry;
+    image.className = 'tour-film tour-still';
+    image.alt = '';
+    image.hidden = true;
+    image.fetchPriority = 'high';
+    image.src = 'assets/tour-v2/' + orientation + '-stop-' + index + '.webp';
+    image.decode().then(() => {
+      if (!active || still !== entry) return;
+      entry.ready = true;
+      stage.insertBefore(image, product);
+      if (!suspended) onFrame();
+    }).catch(() => {
+      if (!active || still !== entry) return;
+      entry.failed = true;
+      moving = true;
+      if (!suspended) onFrame();
+    });
+  }
+
   function loadOrientation(name) {
     stopFilm();
     coords?.abort();
-    coords = new AbortController();
+    cancelStill();
+    for (const {image} of strips.values()) image.removeAttribute('src');
+    strips.clear();
     orientation = name;
     track = null;
-    if (sheet) sheet.onload = sheet.onerror = null;
-    sheet = new Image();
-    const image = sheet;
-    tile = presented = -1;
-    overview.hidden = true;
-    sheetReady = overviewFailed = filmFailed = false;
-    const base = 'assets/tour-' + name;
-    image.onload = () => {
-      if (!active || image !== sheet) return;
-      sheetReady = Boolean(previewContext);
-      overviewFailed = !sheetReady;
-      overview.width = image.naturalWidth / columns;
-      overview.height = image.naturalHeight / rows;
-      display();
-      onFrame();
-      startFilm();
-      checkFailure();
-    };
-    image.onerror = () => {
-      if (!active || image !== sheet) return;
-      overviewFailed = true;
-      startFilm();
-      checkFailure();
-    };
-    image.fetchPriority = 'high';
-    image.src = base + '-overview.webp';
-    fetch(base + '.json?v=frame-recovery-1', {signal:coords.signal}).then(response => {
-      if (!response.ok) throw new Error('Missing tour coordinates');
-      return response.json();
-    }).then(data => {
-      if (!active || image !== sheet) return;
-      track = data;
-      startFilm();
-      onFrame();
-    }).catch(() => {
-      if (!active || image !== sheet) return;
-      filmFailed = true;
-      quality.hidden = true;
-      checkFailure();
-    });
+    firstFrame = lastFrame = tile = presented = -1;
+    moving = filmFailed = previewFailed = unavailableHD = settled = false;
+    speed = undefined;
+    clearTimeout(filmTimer);
+    const request = new AbortController();
+    coords = request;
+    fetch('assets/tour-' + name + '.json?v=frame-recovery-1', {signal:request.signal})
+      .then(response => {
+        if (!response.ok) throw new Error('Tour index unavailable');
+        return response.json();
+      }).then(data => {
+        if (!active || request !== coords) return;
+        if (!data.frames?.length || !data.streams?.compact) throw new Error('Invalid tour index');
+        track = data;
+        if (!suspended) onFrame();
+      }).catch(() => {
+        if (!active || request !== coords) return;
+        filmFailed = true;
+        updateQuality();
+        if (!suspended) onFrame();
+      });
+    updateQuality();
   }
-  function source() {
-    const w = stage.clientWidth, h = stage.clientHeight, density = window.devicePixelRatio || 1;
-    if (w === lastWidth && h === lastHeight && density === lastDensity) return;
-    lastWidth = w;
-    lastHeight = h;
-    lastDensity = density;
-    const name = w < h ? 'portrait' : 'wide';
-    const connection = navigator.connection;
-    const limited = connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType)
-      || matchMedia('(prefers-reduced-data: reduce)').matches;
-    const [width, height] = name === 'portrait' ? [420, 840] : [1100, 700];
-    const needsHD = Math.max(w / width, h / height) * density > 1.05;
-    const hdAvailable = !unavailableHD.has(name);
-    quality.hidden = !(needsHD && limited && hdAvailable);
-    quality.textContent = preferHD ? 'Use less data' : 'View in HD';
-    const hd = needsHD && (!limited || preferHD) && hdAvailable;
-    if (name !== orientation) {
-      highDefinition = hd;
-      loadOrientation(name);
-    } else if (hd !== highDefinition) {
-      highDefinition = hd;
-      stopFilm();
-      startFilm();
-    }
-  }
+
   quality.addEventListener('click', () => {
+    manualQuality = true;
     preferHD = !preferHD;
-    lastWidth = 0;
-    source();
+    stopFilm();
+    startFilm();
     onFrame();
   });
+
   function draw(fraction) {
+    suspended = false;
     target = Math.max(0, Math.min(1, fraction));
-    source();
+    const w = stage.clientWidth, h = stage.clientHeight, density = window.devicePixelRatio || 1;
+    if (w !== lastWidth || h !== lastHeight || density !== lastDensity) {
+      lastWidth = w;
+      lastHeight = h;
+      lastDensity = density;
+      const name = w < h ? 'portrait' : 'wide';
+      const [width, height] = name === 'portrait' ? [420, 840] : [1100, 700];
+      needsHD = Math.max(w / width, h / height) * density > 1.05;
+      if (orientation !== name) loadOrientation(name);
+    }
     const aspect = orientation === 'portrait' ? .5 : 11 / 7;
-    const relativeAspect = (stage.clientWidth / stage.clientHeight) / aspect;
+    const relativeAspect = w / h / aspect;
     cover = stage.classList.contains('deployed') || (relativeAspect > .82 && relativeAspect < 1.22);
-    const fit = cover ? 'cover' : 'contain';
-    if (overview.style.objectFit !== fit) overview.style.objectFit = detail.style.objectFit = fit;
-    if (track) reader?.seek(targetFrame());
+    fit = cover ? 'cover' : 'contain';
+    const index = targetFrame();
+    const stop = stops.find(n => Math.abs(n - index) <= 1);
+    if (firstFrame < 0) {
+      firstFrame = index;
+      // A direct jump to inspection needs only a sharp still and the coordinates.
+      if (stop !== undefined) requestStill(stop);
+      else moving = true;
+    }
+    if (index !== lastFrame) {
+      clearTimeout(stillTimer);
+      direction = Math.sign(index - lastFrame);
+      if (!reader && !filmFailed) {
+        clearTimeout(filmTimer);
+        settled = false;
+        filmTimer = setTimeout(() => {
+          settled = true;
+          if (!suspended && active && moving) startFilm();
+        }, 240);
+      }
+      if (Math.abs(index - firstFrame) > 1 || stop !== still?.index) moving = true;
+      if (still && !still.ready && stop !== still.index) cancelStill();
+      if (moving && stop !== undefined && stop !== still?.index) {
+        const jump = Math.abs(index - lastFrame) >= 10;
+        if (jump) requestStill(stop);
+        else stillTimer = setTimeout(() => {
+          if (active && !suspended && (!highDefinition || Math.abs(detailedFrame - stop) > 1)) requestStill(stop);
+        }, 120);
+      }
+      lastFrame = index;
+    }
+    if (moving) {
+      if (!reader?.buffered(index)) {
+        const current = stripAt();
+        requestStrip(current);
+        // Overlap network round trips while scrubbing, then stop prefetching
+        // as soon as the film has enough data for random access.
+        if (!saveData && !settled && !previewFailed && (current !== 0 || strips.get(current)?.ready)) {
+          requestStrip(current + direction, true);
+          if (speed < 6 && strips.get(current)?.ready) requestStrip(current + direction * 2, true);
+        }
+      }
+      previewFailed = !previewContext || Boolean(strips.get(stripAt())?.failed);
+      if (previewFailed && filmFailed && !(still?.ready && stop === still.index)) {
+        queueMicrotask(() => { if (active && !suspended && previewFailed && filmFailed) onError(); });
+      }
+      startFilm();
+      reader?.seek(index);
+    }
+    if (reader && quality.hidden && needsHD && !unavailableHD && (!highDefinition || preferHD)) updateQuality();
     return display();
   }
+
+  function suspend() {
+    if (suspended) return;
+    suspended = true;
+    lastFrame = -1;
+    clearTimeout(stillTimer);
+    clearTimeout(filmTimer);
+    if (surfaceShown) surfaceShown.hidden = true;
+    surfaceShown = null;
+    quality.hidden = true;
+  }
+
   // Use the same centered crop as the film when projecting labels and hotspots.
   function map(point) {
     if (!point || !track) return null;
@@ -326,6 +491,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
   }
   return {
     draw,
+    suspend,
+    waitingForStill: () => !moving && Boolean(still) && !still.failed,
     projectAnchors() {
       const points = state()?.p;
       if (!points) return null;
@@ -346,10 +513,12 @@ window.createAegisTour = function (stage, onFrame, onError) {
     },
     dispose() {
       active = false;
+      clearTimeout(filmTimer);
       coords?.abort();
       stopFilm();
-      if (sheet) sheet.onload = sheet.onerror = null;
-      sheet = null;
+      cancelStill();
+      for (const {image} of strips.values()) image.removeAttribute('src');
+      strips.clear();
       overview.remove();
       detail.remove();
       quality.remove();

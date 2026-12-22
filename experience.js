@@ -54,23 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (value) => Math.min(1, Math.max(0, value));
   const INSPECTION_STOP = 1;
-  const CABINET_CLOSED = 1.301;
-  const PRO_ARRIVAL_STOP = 1.78;
-  const PRO_DEPARTURE_STOP = 2.705;
-  const PRO_MAX_ARRIVAL_STOP = 3.8;
   const END = 5.40;
-  // Each stop pairs tour progress with cumulative visible cabinet change.
-  // Sampled between stops from the desktop and portrait model renders with ambient animation frozen.
-  const sectionMotion = [
-    [0, 0], [0.49, 60], [0.66, 96], [0.79, 126], [0.91, 135],
-    [INSPECTION_STOP, 146], [PRO_ARRIVAL_STOP, 219], [2.085, 377], [2.38, 534], [PRO_DEPARTURE_STOP, 735],
-    [PRO_MAX_ARRIVAL_STOP, 896], [4.105, 1036], [4.4, 1176], [4.725, 1363], [END, 1518],
-  ];
-  // Elapsed milliseconds at the authored stages of each transition.
-  const handoffTimings = [
-    [[INSPECTION_STOP, 0], [CABINET_CLOSED, 3000], [PRO_ARRIVAL_STOP, 4000]],
-    [[PRO_DEPARTURE_STOP, 0], [PRO_MAX_ARRIVAL_STOP, 3000]],
-  ];
   const travelPoints = [[0,0],[.58,1.1136],[.72,2.5536],[.86,3.9936],[.96,4.7616],[1.03,5.5296],[1.30,6.048],[END,14.248]];
   function interpolatePath(points, value, from, to) {
     const next = points.findIndex(point => point[from] >= value);
@@ -81,7 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const travel = p => interpolatePath(travelPoints, p, 0, 1);
   const untravel = y => interpolatePath(travelPoints, y, 1, 0);
-  const cabinetChangeAt = p => interpolatePath(sectionMotion, p, 0, 1);
   const scrollAt = p => travel(p) / travel(END) * scrollDistance;
   const progressAt = y => sequence(untravel(y / scrollDistance * travel(END)));
   const sequence = value => Math.min(END, Math.max(0, value));
@@ -101,7 +84,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastRenderProgress = -1;
   let storyProgress = -1;
   let journeyBottom = Infinity;
-  let sectionScrollStops = [];
   let detailIndex = -1;
   let copyArrival = null;
   let canRotate = false;
@@ -123,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let focusModel = false, modelScripts = null;
   function leaveInspection() {
     focusModel = false;
-    if (!renderer || tourFailed) return;
+    if (!renderer) return;
     inspection.setAvailable(false);
     setRotationEnabled(false);
     renderer.dispose();
@@ -277,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const weight=state?.detail?.weight||0;
     stage.style.setProperty('--macro',weight.toFixed(4));
     stage.classList.toggle('macro-view',weight>.2);
-    setOptics(state?.optics);
+    if (fallbackActive || renderer) setOptics(state?.optics);
     const titleTransition=1-smooth(3.36,3.44,progress)*(1-smooth(3.44,3.54,progress));
     el('deploymentCopy').style.opacity=(smooth(1.39,1.53,progress)*titleTransition).toFixed(4);
     const title = name==='pro'?'AEGIS Pro':'AEGIS Pro Max';
@@ -390,7 +372,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     layoutWidth = width;
     scrollDistance = nextDistance;
-    sectionScrollStops = sectionMotion.map(([p]) => scrollAt(p));
     journeyBottom = journey.getBoundingClientRect().bottom + window.scrollY;
     lastRenderProgress = -1;
     const size=stage.clientWidth+'x'+stage.clientHeight;
@@ -418,6 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
     poster.hidden = enabled && Boolean(renderer);
     fallbackActive = !enabled;
     if (!enabled) {
+      focusModel = false;
       disposeTour();
       inspectButton.hidden = true;
     }
@@ -443,6 +425,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (playing && Math.abs(y - playbackScroll) > 1) stopPlayback();
     if (!playing && journeyBottom - y <= 0) {
       leaveInspection();
+      tour?.suspend();
       progress = END;
       lastRenderProgress = -1;
       lastFrameTime = 0;
@@ -457,10 +440,9 @@ document.addEventListener('DOMContentLoaded', () => {
       playbackScroll = window.scrollY;
       if (progress === END) stopPlayback();
     } else {
-      // The chapter controller already eases the scroll position.
       progress = motion.matches ? staticProgress() : progressAt(y);
     }
-    if (!tourFailed && (playing || progress < .96 || progress > 1.03)) leaveInspection();
+    if (playing || progress < .96 || progress > 1.03) leaveInspection();
     const inspectable = Boolean(renderer) && !playing && progress >= .985 && progress <= 1.025;
     setRotationEnabled(inspectable);
     inspection.setAvailable(inspectable);
@@ -476,7 +458,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (progress !== storyProgress) updateStory();
     if (!renderer) {
       if (progress > 0 || playing) startTour();
-      const ready = tour?.draw(travel(progress) / travel(END));
+      // Use the original, sharp hero when the visitor returns to the top.
+      if (progress === 0) tour?.suspend();
+      const ready = progress > 0 && tour?.draw(travel(progress) / travel(END));
       const interactive = !playing && progress >= .96 && progress <= 1.03;
       if (inspectButton.hidden === interactive) inspectButton.hidden = !interactive;
       if (interactive) {
@@ -495,7 +479,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       // The poster and captions follow native scroll even while the 3D files arrive.
       const preview = progress < .36 ? 'assets/enclosure-poster.webp' : 'assets/interior-poster.webp';
-      if (!ready && poster.getAttribute('src') !== preview) {
+      if (!ready && !tour?.waitingForStill() && poster.getAttribute('src') !== preview) {
         poster.src = preview;
         poster.alt = progress < .36 ? words[lang].poster : words[lang].interiorPoster;
       }
@@ -556,7 +540,6 @@ document.addEventListener('DOMContentLoaded', () => {
       // Align native scroll with the paused view before returning control to scrolling.
       window.scrollTo(0, scrollAt(progress));
       stopPlayback();
-      window.aegisChapters?.holdPosition();
       return;
     }
     if (progress > END-.002) { progress = 0; clearOrbit(); window.scrollTo(0, 0); }
@@ -616,12 +599,12 @@ document.addEventListener('DOMContentLoaded', () => {
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     contextLost = true;
-    if (tourFailed) showScene(false);
-    else { leaveInspection(); queue(); }
+    leaveInspection();
+    queue();
   });
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false;
-    showScene(!motion.matches && (!tourFailed || Boolean(renderer)));
+    showScene(!motion.matches && !tourFailed);
   });
   window.addEventListener('wheel', stopPlayback, {passive:true});
   window.addEventListener('touchmove', stopPlayback, { passive: true });
@@ -633,13 +616,13 @@ document.addEventListener('DOMContentLoaded', () => {
     queue();
   }, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
+    if (document.hidden) { tour?.suspend(); stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
     else { lastFrameTime = 0; queue(); }
   });
   motion.addEventListener('change', () => {
     stopPlayback();
     if (motion.matches) leaveInspection();
-    showScene(!motion.matches && (!tourFailed || (!contextLost && !modelFailed)));
+    showScene(!motion.matches && !tourFailed);
   });
   function restoreExteriorLink() {
     if (!['#assembly','#flow','#sensing','#environment'].includes(location.hash)) return;
@@ -648,40 +631,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('hashchange', restoreExteriorLink);
   restoreExteriorLink();
-  function modelTransitionPlan(from, to) {
-    if (!enabled || motion.matches || Math.max(from, to) > scrollDistance + 2) return;
-    const low = Math.min(from, to), high = Math.max(from, to);
-    const timing = handoffTimings.find(points =>
-      low >= scrollAt(points[0][0]) - 2 && high <= scrollAt(points[points.length - 1][0]) + 2);
-
-    if (!timing) {
-      const change = cabinetChangeAt(progressAt(high)) - cabinetChangeAt(progressAt(low));
-      return [{to, duration: 510 + 4 * change}];
-    }
-
-    const markers = timing.map(([progress, elapsed]) => [scrollAt(progress), elapsed]);
-    const elapsedAt = y => markers.find(([position]) => Math.abs(position - y) <= 2)?.[1]
-      ?? interpolatePath(markers, y, 0, 1);
-    const first = elapsedAt(from), last = elapsedAt(to);
-    const lowTime = Math.min(first, last), highTime = Math.max(first, last);
-    const points = markers.filter(([, elapsed]) => elapsed > lowTime && elapsed < highTime);
-    if (last < first) points.reverse();
-    points.push([to, last]);
-    return points.map(([position, elapsed], index) => ({
-      to: position,
-      duration: Math.abs(elapsed - (index === 0 ? first : points[index - 1][1])),
-    }));
-  }
-
   window.aegisExperience = {
     get playing() { return playing; },
-    scrollStops() {
-      return enabled && !motion.matches ? sectionScrollStops.slice() : [];
-    },
-    modelTransitionPlan,
-    modelTransitionDuration(from, to) {
-      return modelTransitionPlan(from, to)?.reduce((sum, part) => sum + part.duration, 0);
-    },
     seek(p) {
       stopPlayback();
       inspection.clear();
@@ -697,7 +648,6 @@ document.addEventListener('DOMContentLoaded', () => {
       lastRenderProgress = -1;
       clearOrbit();
       window.scrollTo({top: scrollAt(progress), behavior: 'auto'});
-      window.aegisChapters?.holdPosition();
       queue();
     },
     stop: stopPlayback,
@@ -751,8 +701,12 @@ document.addEventListener('DOMContentLoaded', () => {
     tour = window.createAegisTour(stage, () => { lastRenderProgress = -1; queue(); }, () => {
       tourFailed = true;
       disposeTour();
-      if (modelFailed || contextLost) showScene(false);
-      else loadModel();
+      // Never escalate a media failure into an unsolicited WebGL download.
+      const previous = progress;
+      const viewingTour = window.scrollY < journeyBottom - innerHeight;
+      showScene(false);
+      selectStaticVariant(previous >= 3.44 ? 'pro-max' : 'pro', 'wide');
+      if (viewingTour && previous > .3) stage.scrollIntoView({block:'start', behavior:'instant'});
     });
   }
   function loadModel() {
@@ -762,7 +716,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadScript('outdoor-world.js?v=perf-1'),
       loadScript('enclosure.js?v=hd-tour-1')
     ]);
-    const needed = () => enabled && !motion.matches && !contextLost && (tourFailed || focusModel);
+    const needed = () => enabled && !motion.matches && !contextLost && focusModel && !tourFailed;
     loadingModel = modelScripts.then(async () => {
       if (!needed()) return;
       canvas.hidden = false;
@@ -771,12 +725,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!model) throw new Error('WebGL unavailable');
       if (!needed()) { model.dispose(); return; }
       renderer = model;
-      disposeTour();
+      tour?.suspend();
       canvas.hidden = false;
       poster.hidden = true;
     }).catch(() => {
       modelFailed = true;
-      if (tourFailed) showScene(false);
+      if (focusModel) inspectButton.focus({preventScroll:true});
     }).finally(() => {
       canvas.hidden = !renderer;
       canvas.style.removeProperty('visibility');
@@ -795,6 +749,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   showScene(!motion.matches);
   progress = enabled ? progressAt(window.scrollY) : staticProgress();
-  if ('ResizeObserver' in window) new ResizeObserver(measure).observe(el('product'));
+  if ('ResizeObserver' in window) new ResizeObserver(measure).observe(stage);
   window.addEventListener('resize', measure, {passive:true});
+  window.addEventListener('pagehide', () => { stopPlayback(); tour?.suspend(); });
+  window.addEventListener('pageshow', queue);
 });

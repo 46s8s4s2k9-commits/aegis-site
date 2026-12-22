@@ -10,24 +10,24 @@
   <meta property="og:description" content="Compare the AEGIS Pro and Pro Max cabinet designs and see results from the prototype cooling controller.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/mark.svg?v=perf-1" type="image/svg+xml">
-  <link rel="preload" href="assets/enclosure-poster.webp" as="image">
-  <link rel="preload" href="assets/spectral-bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=explore-3d-1">
-  <link rel="stylesheet" href="site.css?v=back-to-top-1">
+  <link rel="preload" href="assets/enclosure-poster.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="assets/spectral-bold-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=motion-3">
+  <link rel="stylesheet" href="site.css?v=motion-3">
   <link rel="stylesheet" href="adrc.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="pages.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="story-depth.css?v=chapters-2">
   <link rel="stylesheet" href="deployment-inspection.css?v=spectral-barlow-1">
   <link rel="stylesheet" href="chapters.css?v=controller-1">
   <script defer src="site.js?v=back-to-top-1"></script>
-  <script defer src="chapters.js?v=handoff-timing-1"></script>
+  <script defer src="chapters.js?v=motion-3"></script>
   <script defer src="adrc.js?v=bench-1"></script>
   <script defer src="inspection.js?v=product-copy-1"></script>
   <script defer src="story-depth.js?v=perf-1"></script>
   <script defer src="deployment-inspection.js?v=product-copy-1"></script>
   <script defer src="environment-atmosphere.js?v=perf-1"></script>
-  <script defer src="tour.js?v=scroll-frames-2"></script>
-  <script defer src="experience.js?v=handoff-timing-2"></script>
+  <script defer src="tour.js?v=motion-3"></script>
+  <script defer src="experience.js?v=motion-3"></script>
 <link rel="stylesheet" href="/aegis-site/brand.css?v=perf-1">
 <link rel="stylesheet" href="environment.css?v=clarity-3">
 <link rel="stylesheet" href="/aegis-site/evidence.css?v=spectral-barlow-1">
@@ -63,7 +63,7 @@
         <div class="landscape-scrim"></div>
       </div>
       <div class="product" id="product">
-        <img class="poster" id="poster" fetchpriority="high" src="assets/enclosure-poster.webp" alt="AEGIS battery storage cabinet with four service doors.">
+        <img class="poster" id="poster" fetchpriority="high" src="assets/enclosure-poster.webp" width="1200" height="840" alt="AEGIS battery storage cabinet with four service doors.">
         <canvas id="enclosure" role="img" aria-label="Cutaway of an AEGIS battery storage cabinet." hidden></canvas>
         <div class="annotation" id="airLabel" aria-hidden="true"><i></i><span>Internal airflow</span></div>
         <div class="annotation" id="liquidLabel" aria-hidden="true"><i></i><span>Coolant circuit</span></div>
@@ -116,7 +116,7 @@
     </header>
     <div class="control-layout">
       <figure class="cabinet-cutaway">
-        <img src="assets/interior-poster.webp" alt="AEGIS cabinet cutaway showing the cooling unit on the left and the battery racks on the right." width="1200" height="840" loading="lazy">
+        <img src="assets/interior-poster.webp" alt="AEGIS cabinet cutaway showing the cooling unit on the left and the battery racks on the right." width="1200" height="840" loading="lazy" fetchpriority="low">
         <figcaption><span>Controller signal</span><strong id="controllerSignal">Cabinet air temperature</strong></figcaption>
       </figure>
       <div class="control-explanation">

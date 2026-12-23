@@ -4,7 +4,12 @@
  const lang=()=>document.documentElement.lang.startsWith('zh')?'zh':'en';
  function translate(){document.querySelectorAll('[data-en][data-zh]').forEach(n=>n.textContent=n.dataset[lang()].replace(/\\n/g,'\n'));$('menuToggle')?.setAttribute('aria-label',lang()==='zh'?'打开导航':'Open navigation');}
  function closeMenu(){header?.classList.remove('menu-open');$('menuToggle')?.setAttribute('aria-expanded','false');$('menuToggle')?.setAttribute('aria-label',lang()==='zh'?'打开导航':'Open navigation');}
- $('menuToggle')?.addEventListener('click',()=>{const on=header.classList.toggle('menu-open');$('menuToggle').setAttribute('aria-expanded',String(on));$('menuToggle').setAttribute('aria-label',on?(lang()==='zh'?'关闭导航':'Close navigation'):(lang()==='zh'?'打开导航':'Open navigation'));});
+ $('menuToggle')?.addEventListener('click', event => {
+   const on = header.classList.toggle('menu-open');
+   $('menuToggle').setAttribute('aria-expanded', String(on));
+   $('menuToggle').setAttribute('aria-label', on ? (lang()==='zh'?'关闭导航':'Close navigation') : (lang()==='zh'?'打开导航':'Open navigation'));
+   if (on && event.detail === 0) $('mainNav')?.querySelector('a')?.focus({preventScroll:true});
+ });
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&header?.classList.contains('menu-open')){closeMenu();$('menuToggle').focus();}});
  const backToTop = $('backToTop');
  backToTop.addEventListener('click', () => {
@@ -47,7 +52,24 @@
  let frame=0;const scenes=[...document.querySelectorAll('.image-scene:not([data-story-depth])')],lightScenes=[...document.querySelectorAll('[data-header="light"]')];
  function render(){frame=0;
    backToTop.toggleAttribute('hidden', window.scrollY <= 96);
-   if(header){const y=header.getBoundingClientRect().height*.5,inScene=lightScenes.some(s=>{const r=s.getBoundingClientRect();return r.top<=y&&r.bottom>y;});const inDeployment=stage&&stage.getBoundingClientRect().bottom>y&&stage.getBoundingClientRect().top<=0&&stage.classList.contains('deployed');header.classList.toggle('over-image',Boolean(inScene||inDeployment));}if(!motion.matches)for(const s of scenes){const r=s.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;const img=s.querySelector('.scene-image');if(!img)continue;const f=(r.top+r.height/2-innerHeight/2)/(r.height+innerHeight);img.style.transform=`translateY(${f*28}px) scale(1.055)`;}}
+   if (header) {
+     const y = header.getBoundingClientRect().height * .5;
+     const inScene = lightScenes.some(s => {
+       const r = s.getBoundingClientRect();
+       return r.top <= y && r.bottom > y;
+     });
+     const rect = stage?.getBoundingClientRect();
+     const inDeployment = Boolean(rect && rect.bottom > y && rect.top <= 0 && stage.classList.contains('deployed'));
+     header.classList.toggle('over-image', inScene || inDeployment);
+     if (header.classList.contains('in-field') !== inDeployment) {
+       if (!inDeployment && innerWidth > 760) closeMenu();
+       header.classList.toggle('in-field', inDeployment);
+       if (inDeployment && $('mainNav')?.contains(document.activeElement) && !header.classList.contains('menu-open')) {
+         $('menuToggle').focus({preventScroll:true});
+       }
+     }
+   }
+   if(!motion.matches)for(const s of scenes){const r=s.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;const img=s.querySelector('.scene-image');if(!img)continue;const f=(r.top+r.height/2-innerHeight/2)/(r.height+innerHeight);img.style.transform=`translateY(${f*28}px) scale(1.055)`;}}
  function queue(){if(!frame)frame=requestAnimationFrame(render);}window.addEventListener('scroll',queue,{passive:true});window.addEventListener('resize',queue);motion.addEventListener('change',queue);if(stage)new MutationObserver(queue).observe(stage,{attributes:true,attributeFilter:['class']});
  window.addEventListener('pageshow', queue);
  window.addEventListener('aegis:language',translate);translate();queue();

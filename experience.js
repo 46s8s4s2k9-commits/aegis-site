@@ -286,10 +286,15 @@ document.addEventListener('DOMContentLoaded', () => {
     el('deploymentCopy').style.opacity=(smooth(1.39,1.53,progress)*titleTransition).toFixed(4);
     const title = name==='pro'?'AEGIS Pro':'AEGIS Pro Max';
     if (el('deploymentTitle').textContent !== title) el('deploymentTitle').textContent = title;
-    // Introduce the use case after the product arrives; keep it readable through close-ups.
+    // Show one caption at a time so close-ups leave room for the inspection controls.
     const local=progress-(name==='pro'?0:2.02);
-    const reveal=fallbackActive||motion.matches?1:smooth(1.53,1.66,local);
-    const hardwareReveal=fallbackActive||motion.matches?1:smooth(1.65,1.78,local);
+    const stillMode = fallbackActive || motion.matches;
+    const closeUp = name === 'pro-max' && (stillMode ? staticView !== 'wide' : local >= 1.86 && local < 3.05);
+    const caption = stillMode ? 1 : smooth(1.47,1.59,local);
+    const reveal = closeUp ? 0 : caption;
+    // Keep the environment shot clear. Introduce the extra hardware when
+    // the enclosure opens and the components are visible.
+    const hardwareReveal = closeUp ? 1 : 0;
     const audience=el('deploymentAudience'),hardware=el('deploymentHardware');
     const audienceText=words[lang].deploymentAudience[name];
     if(audience.textContent!==audienceText)audience.textContent=audienceText;

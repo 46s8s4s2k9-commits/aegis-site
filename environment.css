@@ -6,3 +6,102 @@
 .landscape-ground{mask-image:none;-webkit-mask-image:none}
 #desertGround{mask-image:linear-gradient(180deg,transparent 49%,#000 56%);-webkit-mask-image:linear-gradient(180deg,transparent 49%,#000 56%)}
 #coastGround{mask-image:linear-gradient(180deg,transparent 58%,#000 64%);-webkit-mask-image:linear-gradient(180deg,transparent 58%,#000 64%)}
+
+/* Field scenes share the original display face. The contrast gradient belongs
+   above the film, which already contains both the cabinet and its environment. */
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("assets/bodoni-moda-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+.stage.deployed .macro-scrim {
+  opacity: var(--field, 1);
+  background:
+    linear-gradient(180deg, #0a19273d, transparent 31%),
+    linear-gradient(90deg, rgba(8, 19, 26, calc(.58 + .14 * var(--macro, 0))), #0b1b2759 23%, transparent 43%);
+}
+.stage.deployed .deployment-copy {
+  top: 25%;
+  width: 30vw;
+  text-shadow: 0 2px 16px #0c1a2926;
+}
+.stage.deployed .deployment-copy h2 {
+  font-family: "Bodoni Moda", Georgia, serif;
+  font-size: clamp(2rem, 4.65vw, 5.75rem);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -.055em;
+  max-width: none;
+  white-space: nowrap;
+}
+.stage.deployed .deployment-context {
+  display: grid;
+  margin-top: clamp(14px, 2.5vh, 29px);
+  max-width: min(25vw, 32ch);
+  text-shadow: 0 1px 8px #07121e70;
+}
+.stage.deployed .deployment-context p {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(1rem, 1.22vw, 1.25rem);
+  line-height: 1.45;
+}
+.stage.deployed .deployment-context .deployment-hardware { font-weight: 500; }
+.site-header.in-field .back-to-top-label,
+.site-header.in-field .tools .mobile-results,
+.site-header.in-field:not(.menu-open) .main-nav { display: none; }
+.site-header.in-field .tools { gap: 8px; margin-left: auto; }
+.site-header.in-field .menu-toggle { display: block; width: 44px; height: 44px; }
+.site-header.in-field .back-to-top {
+  color: inherit; background: transparent; padding: 0; border: 0;
+}
+.site-header.in-field .menu-toggle:hover,
+.site-header.in-field .back-to-top:hover { background: #07152329; }
+.site-header.in-field:not(.menu-open) :focus-visible,
+.stage.deployed .tour-quality:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.site-header.in-field.menu-open .menu-toggle span:first-child { transform: translateY(3.5px) rotate(45deg); }
+.site-header.in-field.menu-open .menu-toggle span:last-child { transform: translateY(-3.5px) rotate(-45deg); }
+.stage.deployed .tour-quality {
+  font-size: .875rem;
+  font-weight: 500;
+  color: #fff;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  padding: 12px 6px;
+  text-shadow: 0 1px 3px #071522, 0 0 12px #071522;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.stage.deployed .tour-quality:hover { background: #07152355; }
+@media (min-width: 761px) {
+  .site-header.in-field.menu-open { background: #101e2ae8; color: #fff; }
+  .site-header.in-field.menu-open .main-nav {
+    display: flex; gap: clamp(12px, 2vw, 36px);
+  }
+  .site-header.in-field.menu-open .main-nav a {
+    padding-inline: 2px; background: transparent; border: 0; color: inherit;
+  }
+  .site-header.in-field.menu-open .main-nav a:hover { text-decoration: underline; text-underline-offset: .35em; }
+}
+@media (orientation: portrait) {
+  .stage.deployed .macro-scrim {
+    background: linear-gradient(180deg, #061827ab, #0a192980 24%, transparent 53%);
+  }
+  .stage.deployed.macro-view .macro-scrim {
+    background: linear-gradient(180deg, #051522ab 0%, #081b2ba6 27%, transparent 52%);
+  }
+  .stage.deployed .deployment-copy { top: max(85px, 15svh); width: auto; right: var(--side); }
+  .stage.deployed .deployment-copy h2 { font-size: clamp(2rem, 10.6vw, 5rem); }
+  .stage.deployed .deployment-context { max-width: min(90%, 33ch); margin-top: 14px; }
+  .stage.deployed .tour-quality { bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) and (max-height: 580px) {
+  .site-header.in-field .wordmark .brand-symbol { width: 60px; height: 47px; }
+  .stage.deployed .deployment-copy { top: max(62px, 21svh); }
+  .stage.deployed .deployment-copy h2 { font-size: 4.4vw; }
+  .stage.deployed .deployment-context { margin-top: 10px; max-width: 28vw; }
+  .stage.deployed .deployment-context p { font-size: .875rem; line-height: 1.32; }
+}

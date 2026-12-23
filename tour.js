@@ -147,7 +147,7 @@ function createGroupedReader(stream, fps, orientation, paint, onError) {
       const next = part + direction;
       cancelExcept(part, next);
       load(part, false);
-      if ((direction > 0 ? group - local <= 10 : local < 10) && decoder.buffered(index)) {
+      if ((direction > 0 ? group - local <= 12 : local < 12) && decoder.buffered(index)) {
         load(next, true);
       }
     },
@@ -211,8 +211,18 @@ function limitedBandwidth() {
   return globalThis.navigator?.connection?.downlink < 4;
 }
 const lightPreview = limitedBandwidth();
+// Use smaller groups on large and dense screens, with the same 96 camera poses.
+// Six higher resolution tiles cost roughly the same GPU memory as twelve standard tiles.
+const sharpPreview = !lightPreview && (window.devicePixelRatio > 1 || window.innerWidth > 1100);
+function fastMotionAllowed(speed, constrained) {
+  if (constrained) return false;
+  // A slow document response is only a starting estimate. Allow a measured
+  // recovery, with extra headroom before switching from the compact track.
+  if (lightPreview) return speed >= 6;
+  return (speed ?? navigator.connection?.downlink ?? 10) >= 4;
+}
 const stripUrl = (name, index) => 'assets/tour-v3/' + name +
-  (lightPreview ? '-light-' : '-strip-') + index + '.webp?v=studio-1';
+  (lightPreview ? '-light-' : sharpPreview ? '-strip-hq-' : '-strip-') + index + '.webp?v=studio-1';
 let inspectionImage, openingStrip;
 window.addEventListener('DOMContentLoaded', () => {
   if (reducedData() || document.hidden || (location.hash && location.hash !== '#journey')) return;
@@ -259,7 +269,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const previewContext = overview.getContext('2d', {alpha:false});
   const detailContext = detail.getContext('2d', {alpha:false});
   const inspectionFrame = 105;
-  const lastTile = 95, columns = 4, tilesPerStrip = 12;
+  const lastTile = 95, columns = sharpPreview ? 3 : 4, tilesPerStrip = sharpPreview ? 6 : 12;
+  const lastStrip = Math.floor(lastTile / tilesPerStrip);
   const strips = new Map();
   let orientation, coords, track, reader, download, still, stillTimer, previousStill;
   let detailUnavailable = false;
@@ -269,6 +280,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   let preferHD = false, moving = false, lastFrame = -1;
   let lastWidth, lastHeight, lastDensity;
   let direction = 1, filmTimer, settled = false, speed, manualQuality = false;
+  let recoverHD = false;
   const saveData = navigator.connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
   const frameCount = () => track?.frames.length ?? 288;
   const targetFrame = () => Math.round(target * (frameCount() - 1));
@@ -296,6 +308,10 @@ window.createAegisTour = function (stage, onFrame, onError) {
     if (still?.ready && still.index === index) {
       return show(still.image, still.index);
     }
+    // Avoid a flash of low-resolution pixels for the first scroll step
+    // away from a stationary full-resolution frame while its neighbor decodes.
+    if (still?.ready && surfaceShown === still.image && Math.abs(still.index - index) === 1 &&
+        detailedFrame !== index) return true;
     const distance = Math.abs(detailedFrame - index);
     // Keep the decoded image through brief seek gaps instead of flashing a tile.
     if (detailedFrame >= 0 && (distance <= 1 || (surfaceShown === detail && distance <= 3))) {
@@ -343,7 +359,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     // A cached preview has no transfer timing. Prefer HD for high-density
     // displays unless a measured link or an explicit preference calls for compact.
     const constrained = ['slow-2g', '2g'].includes(globalThis.navigator?.connection?.effectiveType);
-    const fast = !saveData && !constrained && !lightPreview && (speed ?? navigator.connection?.downlink ?? 10) >= 4;
+    const fast = fastMotionAllowed(speed, saveData || constrained);
     if (!manualQuality && !previewFailed && !fast && !settled) return;
     highDefinition = needsHD && !unavailableHD && (manualQuality ? preferHD : fast);
     const grouped = highDefinition && track.detail && !detailUnavailable && typeof VideoDecoder === 'function';
@@ -403,7 +419,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   }
 
   function requestStrip(index, speculative = false) {
-    if (index < 0 || index > 7 || strips.has(index) || !active || suspended) return;
+    if (index < 0 || index > lastStrip || strips.has(index) || !active || suspended) return;
     const url = stripUrl(orientation, index);
     const image = openingStrip?.getAttribute('src') === url ? openingStrip : new Image();
     if (image === openingStrip) openingStrip = null;
@@ -425,6 +441,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
       if (timing?.transferSize > 300 && timing.responseStart > 0 && timing.encodedBodySize) {
         const mbps = timing.encodedBodySize * .008 / Math.max(1, timing.responseEnd - timing.responseStart);
         speed = speed === undefined ? mbps : .6 * speed + .4 * mbps;
+        // Only switch an already-running compact movie on a subsequent seek.
+        recoverHD = Boolean(reader && !highDefinition && speed >= 6);
       }
       entry.ready = true;
       if (!suspended && index === stripAt()) onFrame();
@@ -493,6 +511,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     moving = filmFailed = previewFailed = unavailableHD = settled = false;
     detailUnavailable = false;
     speed = undefined;
+    recoverHD = false;
     clearTimeout(filmTimer);
     const request = new AbortController();
     coords = request;
@@ -551,6 +570,11 @@ window.createAegisTour = function (stage, onFrame, onError) {
       moving = !(directSeek || directInspection);
       clearTimeout(stillTimer);
       direction = Math.sign(index - lastFrame);
+      if (recoverHD && moving && needsHD && !manualQuality && !unavailableHD &&
+          fastMotionAllowed(speed, saveData || ['slow-2g', '2g'].includes(navigator.connection?.effectiveType))) {
+        recoverHD = false;
+        stopFilm();
+      }
       if (!reader && !filmFailed) {
         clearTimeout(filmTimer);
         settled = false;
@@ -569,7 +593,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
       else if (index !== still?.index && (!saveData || index === inspectionFrame)) {
         stillTimer = setTimeout(() => {
           if (active && !suspended && index === targetFrame()) requestStill(index);
-        }, 125);
+        }, sharpPreview ? 95 : 125);
       }
       lastFrame = index;
     }

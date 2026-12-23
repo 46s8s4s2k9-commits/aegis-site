@@ -125,7 +125,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let contextLost = false;
   let modelFailed = false, tour = null, tourFailed = false;
   let focusModel = false, modelScripts = null;
+  let prepared = null, preparedOnce = false, triedScripts = false;
+  function discardPrepared() {
+    const pending = prepared;
+    prepared = null;
+    pending?.then(model => model?.dispose());
+  }
   function leaveInspection() {
+    discardPrepared();
     focusModel = false;
     if (!renderer) return;
     inspection.setAvailable(false);
@@ -426,6 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
     poster.hidden = enabled && Boolean(renderer);
     fallbackActive = !enabled;
     if (!enabled) {
+      discardPrepared();
       focusModel = false;
       disposeTour();
       inspectButton.hidden = true;
@@ -645,7 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
     queue();
   }, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { tour?.suspend(); stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
+    if (document.hidden) { discardPrepared(); tour?.suspend(); stopPlayback(); cancelAnimationFrame(pendingFrame); pendingFrame = 0; }
     else { lastFrameTime = 0; queue(); }
   });
   motion.addEventListener('change', () => {
@@ -662,6 +670,7 @@ document.addEventListener('DOMContentLoaded', () => {
   restoreExteriorLink();
   window.aegisExperience = {
     get playing() { return playing; },
+    prepare: prepareInspector,
     seek(p) {
       stopPlayback();
       inspection.clear();
@@ -713,9 +722,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!img.hasAttribute('src')) img.src = img.dataset.src;
     }
   }
-  function loadScript(src) {
+  function loadScript(src, priority) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
+      script.fetchPriority = priority;
       script.src = src;
       script.onload = resolve;
       script.onerror = reject;
@@ -739,19 +749,61 @@ document.addEventListener('DOMContentLoaded', () => {
       if (viewingTour && previous > .3) stage.scrollIntoView({block:'start', behavior:'instant'});
     });
   }
+  function modelCode(priority) {
+    return modelScripts ||= Promise.all([
+      loadScript('interior.js?v=perf-1', priority),
+      loadScript('outdoor-world.js?v=perf-1', priority),
+      loadScript('enclosure.js?v=warm-1', priority)
+    ]).catch(error => { modelScripts = null; throw error; });
+  }
+  function prepareInspector() {
+    const media = window.aegisMedia;
+    if (!media?.quiet() || !enabled || playing || renderer || loadingModel || modelFailed ||
+        tourFailed || motion.matches || contextLost || document.hidden) return false;
+    const here = progress >= .96 && progress <= 1.03 && scrollY < journeyBottom;
+    const layout = stage.clientWidth < stage.clientHeight ? 'portrait' : 'wide';
+    // Wait for the opening motion first. Execute only the site's own scripts
+    // through normal script elements; never execute code from the media cache.
+    if (!triedScripts && !modelScripts && (here || media.has(layout, 1))) {
+      triedScripts = true;
+      modelCode('low').catch(() => {});
+      return true;
+    }
+    // Keep GPU allocation off mobile and unrelated pages. Compile just once
+    // while resting at inspection, leaving the visible sharp still untouched.
+    if (!here || preparedOnce || !modelScripts || innerWidth < 900 ||
+        matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) < 4 ||
+        (navigator.hardwareConcurrency ?? 4) < 4) return false;
+    preparedOnce = true;
+    const checkpoint = async () => {
+      // A long shader or lighting task can itself start a cooldown. Wait for
+      // idle time to resume, but abandon work if the visitor leaves this view.
+      const deadline = performance.now() + 4500;
+      while (!focusModel && prepared === pending && enabled && !playing && !document.hidden &&
+             !contextLost && !motion.matches && !tourFailed && performance.now() < deadline) {
+        if (media.quiet()) return true;
+        await new Promise(resolve => setTimeout(resolve, 80));
+      }
+      return focusModel;
+    };
+    const pending = modelScripts.then(async () =>
+      await checkpoint() ? window.createAegisEnclosure(canvas, null, checkpoint) : null
+    ).catch(() => null);
+    prepared = pending;
+    return true;
+  }
   function loadModel() {
     if (loadingModel || renderer || modelFailed || motion.matches || contextLost) return;
-    modelScripts ||= Promise.all([
-      loadScript('interior.js?v=perf-1'),
-      loadScript('outdoor-world.js?v=perf-1'),
-      loadScript('enclosure.js?v=studio-1')
-    ]);
+    const standby = prepared;
+    prepared = null;
+    const scripts = modelCode('auto');
     const needed = () => enabled && !motion.matches && !contextLost && focusModel && !tourFailed;
-    loadingModel = modelScripts.then(async () => {
-      if (!needed()) return;
+    loadingModel = scripts.then(async () => {
+      let model = await standby;
+      if (!needed()) { model?.dispose(); return; }
       canvas.hidden = false;
       canvas.style.visibility = 'hidden';
-      const model = await window.createAegisEnclosure(canvas);
+      model ||= await window.createAegisEnclosure(canvas);
       if (!model) throw new Error('WebGL unavailable');
       if (!needed()) { model.dispose(); return; }
       renderer = model;
@@ -781,6 +833,6 @@ document.addEventListener('DOMContentLoaded', () => {
   progress = enabled ? progressAt(window.scrollY) : staticProgress();
   if ('ResizeObserver' in window) new ResizeObserver(measure).observe(stage);
   window.addEventListener('resize', measure, {passive:true});
-  window.addEventListener('pagehide', () => { stopPlayback(); tour?.suspend(); });
+  window.addEventListener('pagehide', () => { discardPrepared(); stopPlayback(); tour?.suspend(); });
   window.addEventListener('pageshow', queue);
 });

@@ -103,18 +103,20 @@ function createTourFrameReader(stream, fps, paint, onError) {
 
 // Use the existing decoder for the entire path. Download the current group of
 // AVC samples immediately, and look one group ahead only near its boundary.
-function createGroupedReader(stream, fps, orientation, paint, onError) {
+function createGroupedReader(stream, fps, orientation, paint, onError, canFetch = () => true) {
   const decoder = createTourFrameReader(stream, fps, paint, onError);
   const pending = new Map();
   const group = stream.group, count = stream.sizes.length;
   let previous = -1, closed = false;
   function load(part, speculative) {
     const last = Math.min(count, (part + 1) * group) - 1;
-    if (part < 0 || part * group >= count || pending.has(part) || decoder.buffered(last)) return;
+    if (part < 0 || part * group >= count || pending.has(part) || decoder.buffered(last) || !canFetch(part)) return;
     const controller = new AbortController();
     pending.set(part, controller);
     const url = 'assets/tour-motion/' + orientation + '-' + part + '.bin?v=studio-1';
-    fetch(url, {signal:controller.signal, priority:speculative ? 'low' : 'auto'})
+    const options = {signal:controller.signal, priority:speculative ? 'low' : 'auto'};
+    const request = window.aegisMedia?.request(orientation, part, options) ?? fetch(url, options);
+    request
       .then(response => {
         if (closed || controller.signal.aborted) return;
         if (!response.ok) throw Error('Motion section unavailable');
@@ -330,6 +332,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
     if (detailedFrame >= 0 && (distance <= 1 || (surfaceShown === detail && distance <= 3))) {
       return show(detail, detailedFrame);
     }
+    // Preserve the last sharp surface across short local decoder gaps.
+    if (cachedMotion(index) && surfaceShown) return true;
     const next = previewTile();
     const strip = strips.get(stripAt());
     if (strip?.ready && previewContext) {
@@ -365,16 +369,26 @@ window.createAegisTour = function (stage, onFrame, onError) {
     quality.textContent = preferHD ? 'Use less data' : 'View in HD';
   }
 
+  // Cached AVC samples are available independently of the current network speed.
+  // Keep explicit quality choices and the compact fallback authoritative.
+  function cachedMotion(index) {
+    return !manualQuality && !saveData && !detailUnavailable && !unavailableHD && !filmFailed &&
+      (!track || track.detail) && typeof VideoDecoder === 'function' &&
+      window.aegisMedia?.has(orientation, Math.floor(index / (track?.detail?.group ?? 24)));
+  }
+
   function startFilm() {
-    if (!active || suspended || !track || reader || filmFailed || !moving) return;
-    if (!manualQuality && !strips.get(stripAt())?.ready && !previewFailed) return;
+    if (!active || suspended || !track || reader || filmFailed) return;
+    const cached = cachedMotion(targetFrame());
+    if (!moving && !cached) return;
+    if (!cached && !manualQuality && !strips.get(stripAt())?.ready && !previewFailed) return;
     // When bandwidth is scarce, give the next preview exclusive access during a fling.
     // A cached preview has no transfer timing. Prefer HD for high-density
     // displays unless a measured link or an explicit preference calls for compact.
     const constrained = ['slow-2g', '2g'].includes(globalThis.navigator?.connection?.effectiveType);
     const fast = fastMotionAllowed(speed, saveData || constrained);
-    if (!manualQuality && !previewFailed && !fast && !settled) return;
-    highDefinition = needsHD && !unavailableHD && (manualQuality ? preferHD : fast);
+    if (!cached && !manualQuality && !previewFailed && !fast && !settled) return;
+    highDefinition = cached || (needsHD && !unavailableHD && (manualQuality ? preferHD : fast));
     const grouped = highDefinition && track.detail && !detailUnavailable && typeof VideoDecoder === 'function';
     const stream = grouped ? track.detail : track.streams[highDefinition ? 'hd' : 'compact'];
     const request = new AbortController();
@@ -411,7 +425,10 @@ window.createAegisTour = function (stage, onFrame, onError) {
     try {
       if (!detailContext) throw new Error('Canvas unavailable');
       if (grouped) {
-        reader = createGroupedReader(stream, track.fps, orientation, paint, failFilm);
+        // On a limited connection, partial cache coverage must not trigger a
+        // large network request as soon as a neighboring group is reached.
+        reader = createGroupedReader(stream, track.fps, orientation, paint, failFilm,
+          part => (moving && (manualQuality || fast)) || window.aegisMedia?.has(orientation, part));
         reader.seek(targetFrame());
         updateQuality();
         return;
@@ -531,7 +548,10 @@ window.createAegisTour = function (stage, onFrame, onError) {
     clearTimeout(filmTimer);
     const request = new AbortController();
     coords = request;
-    fetch('assets/tour-' + name + '.json?v=studio-1', {signal:request.signal})
+    const options = {signal:request.signal};
+    const manifest = window.aegisMedia?.request(name, -1, options) ??
+      fetch('assets/tour-' + name + '.json?v=studio-1', options);
+    manifest
       .then(response => {
         if (!response.ok) throw new Error('Tour index unavailable');
         return response.json();
@@ -552,6 +572,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
   quality.addEventListener('click', () => {
     manualQuality = true;
     preferHD = !preferHD;
+    window.aegisMedia?.useLessData(!preferHD);
     stopFilm();
     startFilm();
     onFrame();
@@ -586,6 +607,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
       moving = !(directSeek || directInspection);
       clearTimeout(stillTimer);
       direction = Math.sign(index - lastFrame);
+      window.aegisMedia?.aim(orientation, index, direction);
+      if (moving && reader && !highDefinition && cachedMotion(index)) stopFilm();
       if (recoverHD && moving && needsHD && !manualQuality && !unavailableHD &&
           fastMotionAllowed(speed, saveData || ['slow-2g', '2g'].includes(navigator.connection?.effectiveType))) {
         recoverHD = false;
@@ -617,7 +640,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
       if (balancedPreview && compactOutdoor === null && previewTile() >= 32) {
         compactOutdoor = (speed ?? navigator.connection?.downlink ?? 2) < 2.5;
       }
-      if (!reader?.buffered(index)) {
+      if (!reader?.buffered(index) && !cachedMotion(index)) {
         const current = stripAt();
         requestStrip(current);
         // Overlap network round trips while scrubbing, then stop prefetching
@@ -631,6 +654,13 @@ window.createAegisTour = function (stage, onFrame, onError) {
       if (previewFailed && filmFailed && !(still?.ready && index === still.index)) {
         queueMicrotask(() => { if (active && !suspended && previewFailed && filmFailed) onError(); });
       }
+      startFilm();
+      reader?.seek(index);
+    }
+    // A chapter link can show a locally decoded frame while the exact
+    // higher-resolution still is in flight. Never fetch a film for this.
+    if (!moving && track && cachedMotion(index) && !(still?.ready && still.index === index)) {
+      if (reader && !highDefinition) stopFilm();
       startFilm();
       reader?.seek(index);
     }

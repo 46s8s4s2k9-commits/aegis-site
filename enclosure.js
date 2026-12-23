@@ -6,10 +6,18 @@
 'use strict';
 // AEGIS exterior. Geometry dimensions use the project's 6.10 × 2.90 × 2.45 enclosure.
 // This factory takes care of the model and camera. The surrounding page owns interaction.
-async function createAegisEnclosure(canvas, capture = null) {
+async function createAegisEnclosure(canvas, capture = null, preparing = null) {
   if (!canvas || !canvas.getContext || typeof window.createAegisInterior !== 'function') return null;
   const compact = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
-  const yieldTask = () => new Promise(resolve => setTimeout(resolve, 0));
+  // Off-screen preparation yields between geometry, lighting and shader work.
+  // If scrolling resumes, drop speculative objects before doing another pass.
+  const yieldTask = async () => {
+    await new Promise(resolve => {
+      if (preparing && window.requestIdleCallback) requestIdleCallback(resolve, {timeout:200});
+      else setTimeout(resolve, 0);
+    });
+    if (preparing && !(await preparing())) throw Error('Inspection preparation interrupted');
+  };
   let renderer;
   try {
     const attributes = {alpha:true, antialias:true, depth:true, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:Boolean(capture), powerPreference:'high-performance'};
@@ -81,6 +89,7 @@ async function createAegisEnclosure(canvas, capture = null) {
   }
   const coatGrain=finishMap(false),brushedGrain=finishMap(true);
   const coated=(color,roughness,extra={})=>mat(color,.19,roughness,{roughnessMap:coatGrain,...extra});
+  if (preparing) { try { await yieldTask(); } catch { dispose(); return null; } }
   const metal=(color,metalness,roughness)=>mat(color,metalness,roughness,{roughnessMap:brushedGrain});
   const ivory=coated(0xe6e8e7,.47);
   const shell=coated(0xd6dadb,.54);
@@ -261,6 +270,7 @@ async function createAegisEnclosure(canvas, capture = null) {
   }
 
   // The Technology assembly stands on the original sectioned floor elevation.
+  if (preparing) { try { await yieldTask(); } catch { dispose(); return null; } }
   box(5.94,.162,2.33,shell,0,.270,0,.012);
   box(5.91,2.56,.055,shell,0,1.45,-1.139,.009);
   box(.054,2.55,2.32,shell,-2.944,1.45,0,.009);
@@ -425,11 +435,12 @@ async function createAegisEnclosure(canvas, capture = null) {
     const print = mat(0xffffff, .08, .55, {map, transparent:true, depthWrite:false});
     part(geometry('mark', () => new THREE.PlaneGeometry(.35, .272)), print, -2.58, 2.54, 1.245);
   }
+  if (preparing) { try { await yieldTask(); } catch { dispose(); return null; } }
   assembly=frontFace;
   addWordmark();
   assembly=model;
   finishBatches();
-  await yieldTask();
+  try { await yieldTask(); } catch { dispose(); return null; }
 
   // Broad studio reflectors give the powder coat and stainless fittings a neutral highlight.
   function studioEnvironment() {
@@ -1423,11 +1434,12 @@ async function createAegisEnclosure(canvas, capture = null) {
     return true;
   }
   try {
+    if (preparing) await yieldTask();
     inspection=createComponentInspection();
     // The parallel shader compiler can prepare the exterior while the poster stays visible.
     if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera);
     await yieldTask();
-    draw();
+    draw(preparing ? 1 : 0);
     return {draw,dispose,projectAnchors,projectDeployment:()=>deployment,projectComparison:()=>null,pickComponent:inspection.pick,setHoveredComponent:inspection.select,
       projectComponent:inspection.project,listComponents:inspection.list,isHoverAnimating:inspection.animating};
   } catch {

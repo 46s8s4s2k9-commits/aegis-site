@@ -82,3 +82,15 @@
  if (location.hash) requestAnimationFrame(() => requestAnimationFrame(restoreSection));
 
 });})();
+
+// Defer the optional cache manager until the initial page and poster have loaded.
+(() => {
+  const source = document.currentScript?.src;
+  if (!source || !window.isSecureContext || typeof VideoDecoder !== 'function') return;
+  window.addEventListener('load', () => {
+    const script = document.createElement('script');
+    script.src = new URL('tour-cache.js?v=warm-1', source).href;
+    script.fetchPriority = 'low';
+    document.head.append(script);
+  }, {once:true});
+})();

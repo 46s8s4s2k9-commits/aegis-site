@@ -201,16 +201,24 @@ const reducedData = () => navigator.connection?.saveData ||
   matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
 // Pick a light scrub preview from the page transfer itself. Hardware and
 // connection hints can be absent or stale. The stopped image remains full size.
+function minimumData() {
+  const connection = globalThis.navigator?.connection;
+  return connection?.saveData || globalThis.matchMedia?.('(prefers-reduced-data: reduce)').matches ||
+    ['2g', 'slow-2g'].includes(connection?.effectiveType) ||
+    (connection?.downlink > 0 && connection.downlink < .8);
+}
 function limitedBandwidth() {
   const page = globalThis.performance?.getEntriesByType?.('navigation')?.[0];
-  if (globalThis.navigator?.connection?.saveData ||
-      ['2g', 'slow-2g'].includes(globalThis.navigator?.connection?.effectiveType)) return true;
+  if (minimumData()) return true;
   if (page?.transferSize > 300 && page.encodedBodySize && page.responseStart > 0) {
     return page.encodedBodySize * .008 / Math.max(1, page.responseEnd - page.responseStart) < 4;
   }
   return globalThis.navigator?.connection?.downlink < 4;
 }
 const lightPreview = limitedBandwidth();
+// Eight tiles preserve detail on ordinary mobile links while keeping the
+// opening request under 34 KB. Reserve the original sheets for data savers.
+const balancedPreview = lightPreview && !minimumData();
 // Use smaller groups on large and dense screens, with the same 96 camera poses.
 // Six higher resolution tiles cost roughly the same GPU memory as twelve standard tiles.
 const sharpPreview = !lightPreview && (window.devicePixelRatio > 1 || window.innerWidth > 1100);
@@ -221,8 +229,9 @@ function fastMotionAllowed(speed, constrained) {
   if (lightPreview) return speed >= 6;
   return (speed ?? navigator.connection?.downlink ?? 10) >= 4;
 }
-const stripUrl = (name, index) => 'assets/tour-v3/' + name +
-  (lightPreview ? '-light-' : sharpPreview ? '-strip-hq-' : '-strip-') + index + '.webp?v=studio-1';
+const previewKind = balancedPreview ? 'light-plus' : lightPreview ? 'light' : sharpPreview ? 'strip-hq' : 'strip';
+const stripUrl = (name, index, kind = previewKind) =>
+  'assets/tour-v3/' + name + '-' + kind + '-' + index + '.webp?v=studio-1';
 let inspectionImage, openingStrip;
 window.addEventListener('DOMContentLoaded', () => {
   if (reducedData() || document.hidden || (location.hash && location.hash !== '#journey')) return;
@@ -269,8 +278,11 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const previewContext = overview.getContext('2d', {alpha:false});
   const detailContext = detail.getContext('2d', {alpha:false});
   const inspectionFrame = 105;
-  const lastTile = 95, columns = sharpPreview ? 3 : 4, tilesPerStrip = sharpPreview ? 6 : 12;
-  const lastStrip = Math.floor(lastTile / tilesPerStrip);
+  const lastTile = 95, columns = sharpPreview ? 3 : 4;
+  const tilesPerStrip = sharpPreview ? 6 : balancedPreview ? 8 : 12;
+  // Both layouts share pose 48 as a sheet boundary. Cache this decision
+  // before the first outdoor prefetch so reversing never changes tile geometry.
+  let compactOutdoor = null;
   const strips = new Map();
   let orientation, coords, track, reader, download, still, stillTimer, previousStill;
   let detailUnavailable = false;
@@ -285,7 +297,8 @@ window.createAegisTour = function (stage, onFrame, onError) {
   const frameCount = () => track?.frames.length ?? 288;
   const targetFrame = () => Math.round(target * (frameCount() - 1));
   const previewTile = () => Math.round(target * lastTile);
-  const stripAt = () => Math.floor(previewTile() / tilesPerStrip);
+  const stripAt = (pose = previewTile()) => compactOutdoor && pose >= 48
+    ? 6 + Math.floor((pose - 48) / 12) : Math.floor(pose / tilesPerStrip);
 
   function show(surface, frame) {
     if (previousStill && surface !== previousStill) {
@@ -323,12 +336,12 @@ window.createAegisTour = function (stage, onFrame, onError) {
       if (tile !== next) {
         const {image} = strip;
         const w = image.naturalWidth / columns;
-        const h = image.naturalHeight / (tilesPerStrip / columns);
+        const h = image.naturalHeight / (strip.tiles / columns);
         if (overview.width !== w || overview.height !== h) {
           overview.width = w;
           overview.height = h;
         }
-        const local = next % tilesPerStrip;
+        const local = next % strip.tiles;
         previewContext.drawImage(image, (local % columns) * w, Math.floor(local / columns) * h, w, h, 0, 0, w, h);
         tile = next;
       }
@@ -419,11 +432,13 @@ window.createAegisTour = function (stage, onFrame, onError) {
   }
 
   function requestStrip(index, speculative = false) {
-    if (index < 0 || index > lastStrip || strips.has(index) || !active || suspended) return;
-    const url = stripUrl(orientation, index);
+    if (index < 0 || index > stripAt(lastTile) || strips.has(index) || !active || suspended) return;
+    // Six 8-pose studio sheets cover the same span as four 12-pose sheets.
+    const compact = compactOutdoor && index >= 6;
+    const url = compact ? stripUrl(orientation, index - 2, 'light') : stripUrl(orientation, index);
     const image = openingStrip?.getAttribute('src') === url ? openingStrip : new Image();
     if (image === openingStrip) openingStrip = null;
-    const entry = {image, ready:false};
+    const entry = {image, ready:false, tiles:compact ? 12 : tilesPerStrip};
     strips.set(index, entry);
     // Use the smaller strips to look one group further ahead on slower links.
     for (const [key, item] of strips) {
@@ -510,6 +525,7 @@ window.createAegisTour = function (stage, onFrame, onError) {
     lastFrame = tile = presented = -1;
     moving = filmFailed = previewFailed = unavailableHD = settled = false;
     detailUnavailable = false;
+    compactOutdoor = null;
     speed = undefined;
     recoverHD = false;
     clearTimeout(filmTimer);
@@ -598,6 +614,9 @@ window.createAegisTour = function (stage, onFrame, onError) {
       lastFrame = index;
     }
     if (moving) {
+      if (balancedPreview && compactOutdoor === null && previewTile() >= 32) {
+        compactOutdoor = (speed ?? navigator.connection?.downlink ?? 2) < 2.5;
+      }
       if (!reader?.buffered(index)) {
         const current = stripAt();
         requestStrip(current);
